@@ -1,0 +1,343 @@
+package funkin.input;
+
+import flixel.input.gamepad.FlxGamepadInputID;
+import flixel.input.gamepad.FlxGamepad;
+import flixel.input.FlxInput.FlxInputState;
+import flixel.input.actions.FlxActionInput;
+import flixel.input.actions.FlxAction.FlxActionDigital;
+
+import openfl.events.EventType;
+import openfl.events.EventDispatcher;
+
+import funkin.input.Controls;
+
+import openfl.events.KeyboardEvent;
+
+import lime.system.System;
+#if FLX_GAMEINPUT_API
+import lime.ui.GamepadButton;
+import lime.ui.GamepadAxis;
+
+using funkin.utils.FlxGamepadUtil;
+
+typedef GamepadEvent<T> = (id:T) -> Void;
+typedef AxisEvent<T> = (id:T, value:Float) -> Void;
+#end
+
+/**
+ * An `InputSystem` object tracks note inputs with events
+ * You can add listeners to check for when an input is pressed and released
+ * ```haxe
+ * input = new InputSystem();
+ * input.addEventListener(InputEvent.INPUT_PRESSED, onInputPressed);
+ * input.addEventListener(InputEvent.INPUT_RELEASED, onInputReleased);
+ * ```
+ * Input events can also be cancelled
+ * ```haxe
+ * function onInputPressed(event:InputEvent)
+ * {
+ *  if (badInput)
+ *      event.cancel();
+ * }
+ * ```
+ */
+@:nullSafety
+class InputSystem implements flixel.util.IFlxDestroyable extends EventDispatcher
+{
+	/**
+	 * The list of actions checked for, in order of their note direction
+	 */
+	public static final ACTION_LIST:Array<Action> = [NOTE_LEFT, NOTE_DOWN, NOTE_UP, NOTE_RIGHT];
+	
+	/**
+	 * The current controls instance used for this input system
+	 */
+	public var controls:funkin.input.Controls;
+	public var localVersus:Bool = false;
+	
+	// the actions themselves
+	public var pressedActions:Array<FlxActionDigital> = [];
+	public var justPressedActions:Array<FlxActionDigital> = [];
+	public var justReleasedActions:Array<FlxActionDigital> = [];
+	
+	// the index of these arrays correlates to the input ID of the input (ex: justPressedKeyInputs[FlxKey.DOWN] would exist if that key was bound)
+	// specific device action inputs
+	var justPressedKeyInputs:Array<Array<FlxActionInput>> = [];
+	var justReleasedKeyInputs:Array<Array<FlxActionInput>> = [];
+	
+	// note incase if matters to anyone: this counts all non-keyboard inputs under `FlxActionInput.device`
+	var justPressedGamepadInputs:Array<Array<FlxActionInput>> = [];
+	var justReleasedGamepadInputs:Array<Array<FlxActionInput>> = [];
+	
+	// cleared out every frame
+	// var awaitingEvents:Array<InputEvent> = [];
+	#if FLX_GAMEINPUT_API
+	var awaitingAxisEvents:Array<{id:FlxGamepadInputID, gamepad:FlxGamepad, timer:Float}> = [];
+	
+	@:noCompletion
+	var _gamepadMap:Map<FlxGamepad,
+		{
+			up:GamepadEvent<GamepadButton>,
+			down:GamepadEvent<GamepadButton>,
+			axis:AxisEvent<GamepadAxis>,
+		}> = [];
+	#end
+	
+	/**
+	 * Creates a new input system
+	 * @param controls 
+	 */
+	public function new(?controls:Controls, localVersus:Bool = false)
+	{
+		super();
+		
+		this.controls = controls ?? Controls.instance;
+		this.localVersus = localVersus;
+		
+		for (noteData => action in ACTION_LIST)
+		{
+			final pressed:Action = action;
+			final justPressed:Action = '$action-press';
+			final justReleased:Action = '$action-release';
+			
+			pressedActions[noteData] = this.controls.actions.get(pressed) ?? throw "Missing Control Bind";
+			justPressedActions[noteData] = this.controls.actions.get(justPressed) ?? throw "Missing Control Bind";
+			justReleasedActions[noteData] = this.controls.actions.get(justReleased) ?? throw "Missing Control Bind";
+			
+			justPressedKeyInputs[noteData] = [];
+			justReleasedKeyInputs[noteData] = [];
+			
+			justPressedGamepadInputs[noteData] = [];
+			justReleasedGamepadInputs[noteData] = [];
+			
+			// assign each input to its direction and inputID
+			inline function findInputs(action:FlxActionDigital, keys:Array<Array<FlxActionInput>>, gamepad:Array<Array<FlxActionInput>>)
+			{
+				for (input in action.inputs)
+				{
+					switch input.device
+					{
+						case KEYBOARD:
+							keys[noteData][input.inputID] = input;
+						case _:
+							gamepad[noteData][input.inputID] = input;
+					}
+				}
+			}
+			
+			findInputs(justPressedActions[noteData], justPressedKeyInputs, justPressedGamepadInputs);
+			findInputs(justReleasedActions[noteData], justReleasedKeyInputs, justReleasedGamepadInputs);
+		}
+		
+		FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyboardEvent);
+		FlxG.stage.addEventListener(KeyboardEvent.KEY_UP, onKeyboardEvent);
+		#if (FLX_GAMEINPUT_API && !switch)
+		for (id in this.controls.gamepadsAdded)
+			addGamepad(FlxG.gamepads.getByID(id));
+		FlxG.gamepads.deviceConnected.add(addGamepad);
+		FlxG.gamepads.deviceDisconnected.add(removeGamepad);
+		#end
+	}
+	
+	/**
+	 * Checks if a note direction is pressed
+	 * @param noteData 
+	 */
+	public function inputPressed(noteData:Int, player:Int = 0)
+	{
+		#if switch
+		if (localVersus) return funkin.nx.NXControllerManager.checkActionForPlayer(ACTION_LIST[noteData], player);
+		if (funkin.nx.NXControllerManager.checkAction(ACTION_LIST[noteData])) return true;
+		#end
+		return pressedActions[noteData].check();
+	}
+	
+	/**
+	 * Checks if a note direction has just been pressed
+	 * @param noteData 
+	 */
+	public function inputJustPressed(noteData:Int)
+	{
+		#if switch
+		final pAction:Action = '${ACTION_LIST[noteData]}-press';
+		if (funkin.nx.NXControllerManager.checkAction(pAction)) return true;
+		#end
+		return justPressedActions[noteData].check();
+	}
+	
+	/**
+	 * Checks if a note direction has just been released
+	 * @param noteData 
+	 */
+	public function inputJustReleased(noteData:Int)
+	{
+		#if switch
+		final rAction:Action = '${ACTION_LIST[noteData]}-release';
+		if (funkin.nx.NXControllerManager.checkAction(rAction)) return true;
+		#end
+		return justReleasedActions[noteData].check();
+	}
+	
+	/**
+	 * Dispatches all awaiting input events
+	 */
+	@:nullSafety(Off)
+	public function update():Void
+	{
+		#if switch
+		final now:Float = System.getTimer();
+		for (noteData in 0...4)
+		{
+			final playerCount = localVersus ? 2 : 1;
+			for (player in 0...playerCount)
+			{
+				final btns = funkin.nx.NXControllerManager.getNoteButtons(noteData, player);
+				var firedPress = false;
+				var firedRelease = false;
+				for (btn in btns)
+				{
+					if (!firedPress && funkin.nx.NXControllerManager.justPressedForPlayer(player, btn))
+					{
+						firedPress = true;
+						dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, Gamepad(player), cast btn, now));
+					}
+					if (!firedRelease && funkin.nx.NXControllerManager.justReleasedForPlayer(player, btn))
+					{
+						firedRelease = true;
+						dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, Gamepad(player), cast btn, now));
+					}
+				}
+				if (player == 0 && !firedPress && funkin.nx.NXControllerManager.touchLaneJustPressed[noteData])
+				{
+					dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, Gamepad(0), 100 + noteData, now));
+				}
+				if (player == 0 && !firedRelease && funkin.nx.NXControllerManager.touchLaneJustReleased[noteData])
+				{
+					dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, Gamepad(0), 100 + noteData, now));
+				}
+			}
+		}
+		#else
+		while (awaitingAxisEvents.length > 0)
+		{
+			final info = awaitingAxisEvents.shift();
+			if (info.gamepad.checkStatus(info.id, JUST_PRESSED)) onInputEvent(InputEvent.INPUT_PRESSED, Gamepad(info.gamepad.id), info.id, info.timer);
+			else if (info.gamepad.checkStatus(info.id, JUST_RELEASED)) onInputEvent(InputEvent.INPUT_RELEASED, Gamepad(info.gamepad.id), info.id, info.timer);
+		}
+		#end
+	}
+	
+	public function destroy():Void
+	{
+		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyboardEvent);
+		FlxG.stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyboardEvent);
+		#if (FLX_GAMEINPUT_API && !switch)
+		for (gamepad in _gamepadMap.keys())
+			removeGamepad(gamepad);
+		FlxG.gamepads.deviceConnected.remove(addGamepad);
+		FlxG.gamepads.deviceDisconnected.remove(removeGamepad);
+		#end
+	}
+	
+	@:access(flixel.input.FlxKeyManager.resolveKeyCode)
+	function onKeyboardEvent(event:KeyboardEvent)
+	{
+		if (event.keyCode > -1) onInputEvent(event.type == KeyboardEvent.KEY_DOWN ? InputEvent.INPUT_PRESSED : InputEvent.INPUT_RELEASED, Keys, FlxG.keys.resolveKeyCode(event), System.getTimer());
+	}
+	
+	#if FLX_GAMEINPUT_API
+	function addGamepad(gamepad:FlxGamepad)
+	{
+		if (!_gamepadMap.exists(gamepad))
+		{
+			final limeGamepad = gamepad.getLimeGamepad();
+			if (limeGamepad != null)
+			{
+				final events =
+					{
+						down: button -> onButtonEvent(InputEvent.INPUT_PRESSED, gamepad, button),
+						up: button -> onButtonEvent(InputEvent.INPUT_RELEASED, gamepad, button),
+						axis: (axis, value) -> onAxisEvent(gamepad, axis, value),
+					}
+				_gamepadMap.set(gamepad, events);
+				limeGamepad.onButtonDown.add(events.down);
+				limeGamepad.onButtonUp.add(events.up);
+				limeGamepad.onAxisMove.add(events.axis);
+			}
+		}
+	}
+	
+	function removeGamepad(gamepad:FlxGamepad)
+	{
+		final events = _gamepadMap.get(gamepad);
+		@:nullSafety(Off)
+		if (events != null)
+		{
+			final limeGamepad = gamepad.getLimeGamepad();
+			limeGamepad?.onButtonDown.remove(events.down);
+			limeGamepad?.onButtonUp.remove(events.up);
+			limeGamepad?.onAxisMove.remove(events.axis);
+			_gamepadMap.remove(gamepad);
+		}
+	}
+	
+	function onAxisEvent(gamepad:FlxGamepad, axis:GamepadAxis, value:Float):Void
+	{
+		final id = gamepad.mapping.getID(cast axis);
+		if (id != NONE) awaitingAxisEvents.push({id: id, gamepad: gamepad, timer: System.getTimer()});
+	}
+	
+	function onButtonEvent(event:EventType<InputEvent>, gamepad:FlxGamepad, button:GamepadButton):Void
+	{
+		onInputEvent(event, Gamepad(gamepad.id), gamepad.getInputID(button), System.getTimer());
+	}
+	#end
+	
+	function onInputEvent(event:EventType<InputEvent>, device:Device, inputID:Int, timer:Float)
+	{
+		final inputState:FlxInputState = switch event
+		{
+			case InputEvent.INPUT_PRESSED: JUST_PRESSED;
+			case InputEvent.INPUT_RELEASED: JUST_RELEASED;
+			default: throw "Invalid Event";
+		}
+		
+		switch device
+		{
+			case Keys:
+				// with lime, it counts repeated key inputs when you hold down the key.
+				if (#if debug @:privateAccess !FlxG.keys._keyListMap.exists(inputID) || #end!FlxG.keys.checkStatus(inputID, inputState)) return;
+			case _:
+		}
+		
+		final inputList:Array<Array<FlxActionInput>> = switch event
+		{
+			case InputEvent.INPUT_PRESSED:
+				switch device
+				{
+					case Keys: justPressedKeyInputs;
+					case Gamepad(_): justPressedGamepadInputs;
+				}
+			case InputEvent.INPUT_RELEASED:
+				switch device
+				{
+					case Keys: justReleasedKeyInputs;
+					case Gamepad(_): justReleasedGamepadInputs;
+				}
+			default:
+				throw "Invalid Event";
+		}
+		
+		for (noteData => inputs in inputList)
+		{
+			@:nullSafety(Off)
+			if (inputs[inputID] != null)
+			{
+				dispatchEvent(new InputEvent(event, false, true, noteData, device, inputID, timer));
+				// if we don't break here, then people would be able to bind multiple controls to the same key
+				// i don't know if we would want that and it's kinda cheaty so i'll just break
+				break;
+			}
+		}
+	}
+}

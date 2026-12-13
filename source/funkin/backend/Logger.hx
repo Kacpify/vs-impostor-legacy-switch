@@ -1,0 +1,479 @@
+package funkin.backend;
+
+import crowplexus.iris.ErrorSeverity;
+
+import haxe.PosInfos;
+import haxe.Timer;
+
+using funkin.backend.Logger.Ansi;
+
+import funkin.backend.plugins.DebugTextPlugin;
+import flixel.FlxG;
+
+#if sys
+import sys.io.File;
+import haxe.io.Output;
+#end
+
+enum abstract Severity(Int) to Int
+{
+	var PRINT;
+	var WARN;
+	var ERROR;
+	var NOTICE;
+	
+	public function toString():String
+	{
+		return switch (this)
+		{
+			default: '[LOG] ';
+			case WARN: '[WARN] ';
+			case ERROR: '[ERROR] ';
+			case NOTICE: '[NOTICE] ';
+		}
+	}
+	
+	public static function fromIris(severity:ErrorSeverity):Severity
+	{
+		return switch (severity)
+		{
+			default: PRINT;
+			case ErrorSeverity.WARN: WARN;
+			case ErrorSeverity.ERROR | ErrorSeverity.FATAL: ERROR;
+			case ErrorSeverity.NONE: PRINT;
+		};
+	}
+}
+
+/**
+ * basic custom tracing method
+ * 
+ * has support for ansi colour, showing the message on screen, and flixel debugger
+ */
+class Logger
+{
+	public static var runLogPath(default, null):Null<String> = null;
+
+	#if (sys && switch)
+	static final MAX_RUN_LOG_CHARS:Int = 2 * 1024 * 1024;
+	static var runLogOutput:Null<Output> = null;
+	static var runLogPending:Array<String> = [];
+	static var runLogChars:Int = 0;
+	static var runLogLimitReached:Bool = false;
+	static var runLogLastFlush:Float = 0;
+	static var performanceMonitorStarted:Bool = false;
+	static var performanceWindowStart:Float = 0;
+	static var lastFrameTime:Float = 0;
+	static var performanceFrameCount:Int = 0;
+	static var maxFrameTime:Float = 0;
+	#end
+
+	public static function startRunLog():Void
+	{
+		#if (sys && switch)
+		if (runLogOutput != null) return;
+
+		final logDirectory = '${funkin.nx.SwitchSystem.ROOT_DIR}/logs';
+		funkin.nx.SwitchSystem.ensureDir(logDirectory);
+		final path = '$logDirectory/run_${Date.now().getTime()}.log';
+		runLogPath = path;
+
+		try
+		{
+			runLogOutput = File.write(path);
+			runLogLastFlush = Timer.stamp();
+			writeRunLog('=== VS Impostor Legacy run started: ${Date.now()} ===');
+			writeRunLog('Run log path: $path');
+			flushRunLog();
+			haxe.Log.trace = function(value:Dynamic, ?infos:PosInfos):Void
+			{
+				final output = haxe.Log.formatOutput(value, infos);
+				writeRunLog('[TRACE] $output');
+				Sys.println(output);
+			};
+		}
+		catch (e:Dynamic)
+		{
+			runLogOutput = null;
+			Sys.println('Failed to start run log at "$path": $e');
+		}
+		#end
+	}
+
+	public static function writeRunLog(message:String):Void
+	{
+		#if (sys && switch)
+		if (runLogOutput == null || runLogLimitReached) return;
+
+		final remaining = MAX_RUN_LOG_CHARS - runLogChars;
+		final line = '$message\n';
+		if (line.length > remaining)
+		{
+			final marker = '\n[run log reached its 2 MiB limit]\n';
+			if (remaining >= marker.length) runLogPending.push(marker);
+			flushRunLog();
+			runLogLimitReached = true;
+			return;
+		}
+
+		runLogPending.push(line);
+		runLogChars += line.length;
+		if (runLogPending.length >= 32 || Timer.stamp() - runLogLastFlush >= 1)
+		{
+			flushRunLog();
+		}
+		#end
+	}
+
+	public static function flushRunLog():Void
+	{
+		#if (sys && switch)
+		if (runLogOutput == null || runLogPending.length == 0) return;
+
+		try
+		{
+			runLogOutput.writeString(runLogPending.join(''));
+			runLogOutput.flush();
+			runLogPending.resize(0);
+			runLogLastFlush = Timer.stamp();
+		}
+		catch (e:Dynamic)
+		{
+			Sys.println('Failed writing run log "$runLogPath": $e');
+			final failedOutput = runLogOutput;
+			runLogOutput = null;
+			runLogPending.resize(0);
+			if (failedOutput != null)
+			{
+				try
+				{
+					failedOutput.close();
+				}
+				catch (closeError:Dynamic)
+				{
+					Sys.println('Failed closing run log "$runLogPath": $closeError');
+				}
+			}
+		}
+		#end
+	}
+
+	public static function startPerformanceMonitor():Void
+	{
+		#if (sys && switch)
+		if (performanceMonitorStarted) return;
+		performanceMonitorStarted = true;
+		performanceWindowStart = Timer.stamp();
+		lastFrameTime = performanceWindowStart;
+		FlxG.signals.postUpdate.add(samplePerformance);
+		#end
+	}
+
+	static function samplePerformance():Void
+	{
+		#if (sys && switch)
+		final now = Timer.stamp();
+		final frameTime = now - lastFrameTime;
+		if (frameTime > maxFrameTime) maxFrameTime = frameTime;
+		lastFrameTime = now;
+		performanceFrameCount++;
+
+		final windowLength = now - performanceWindowStart;
+		if (windowLength >= 5)
+		{
+			final currentState = FlxG.state == null ? 'N/A' : Type.getClassName(Type.getClass(FlxG.state));
+			final fps = Math.round(performanceFrameCount / windowLength * 10) / 10;
+			log('PERF fps=$fps maxFrameMs=${Math.round(maxFrameTime * 1000)} state=$currentState', NOTICE);
+			performanceWindowStart = now;
+			performanceFrameCount = 0;
+			maxFrameTime = 0;
+		}
+		#end
+	}
+
+	public static function closeRunLog():Void
+	{
+		#if (sys && switch)
+		flushRunLog();
+		if (runLogOutput == null) return;
+		try
+		{
+			runLogOutput.close();
+		}
+		catch (e:Dynamic)
+		{
+			Sys.println('Failed closing run log "$runLogPath": $e');
+		}
+		runLogOutput = null;
+		#end
+	}
+
+	/**
+	 * Primary `trace` function
+	 * @param data The value to trace
+	 * @param severity provides ansi colour coding to better highlight specific messages
+	 * @param showInGame whether to have it display in game
+	 */
+	public static function log(data:Dynamic, severity:Severity = PRINT, showInGame:Bool = false, ?pos:PosInfos)
+	{
+		#if FLX_DEBUG
+		switch (severity)
+		{
+			case ERROR:
+				FlxG.log.error(data, pos);
+				
+			case WARN:
+				FlxG.log.warn(data, pos);
+			case NOTICE:
+				FlxG.log.notice(data, pos);
+				
+			case PRINT:
+		}
+		#end
+		
+		if (showInGame && ClientPrefs.inDevMode)
+		{
+			DebugTextPlugin.addText(Std.string(data), getHexColourFromSeverity(severity));
+		}
+		
+		var output:String = severity.toString() + haxe.Log.formatOutput(data, pos);
+		
+		output = output.fg(getAnsiColourFromSeverity(severity)).reset();
+		
+		// added cuz vsc debugger nulls color term for me so.
+		#if !FORCED_ANSI
+		output = output.stripColor();
+		#end
+
+		writeRunLog(output);
+		if (severity == WARN || severity == ERROR) flushRunLog();
+		
+		#if sys
+		Sys.println(output);
+		#else
+		trace(output); // idk others lol!
+		#end
+	}
+	
+	static function getAnsiColourFromSeverity(severity:Severity)
+	{
+		return switch (severity)
+		{
+			case ERROR: AnsiColor.RED;
+			
+			case WARN: AnsiColor.YELLOW;
+			
+			case NOTICE: AnsiColor.GREEN;
+			
+			default: AnsiColor.WHITE;
+		}
+	}
+	
+	public static function getHexColourFromSeverity(severity:Severity)
+	{
+		return switch (severity)
+		{
+			case ERROR: FlxColor.RED;
+			
+			case WARN: FlxColor.YELLOW;
+			
+			case NOTICE: FlxColor.LIME;
+			
+			default: FlxColor.WHITE;
+		}
+	}
+	
+	public static function writeDump(content:String, folder:String, fileName:String):Null<String> // this isnt really a log.
+	{
+		#if sys
+		#if switch
+		if (folder != null && !folder.startsWith('sdmc:/'))
+		{
+			folder = funkin.nx.SwitchSystem.ROOT_DIR + '/' + folder;
+		}
+		funkin.nx.SwitchSystem.ensureDir(folder);
+		#else
+		if (!FileSystem.exists(folder) && !FileSystem.isDirectory(folder))
+		{
+			FileSystem.createDirectory(folder);
+		}
+		#end
+		
+		final dumpPath = '$folder/$fileName' + '_' + Paths.sanitize(Date.now().toString()).replace(':', '_') + '.txt';
+		
+		try
+		{
+			File.saveContent(dumpPath, content);
+			return dumpPath;
+		}
+		catch (e)
+		{
+			log('Failed to write dump at "$dumpPath"\nException: $e', ERROR);
+		}
+		#end
+		return null;
+	}
+}
+
+// copied from https://github.com/pisayesiwsi/hscript-iris/blob/master/crowplexus/iris/utils/Ansi.hx
+// big thanks to the people on hscript iris for this
+
+enum abstract AnsiColor(Int)
+{
+	final BLACK = 0;
+	final RED = 1;
+	final GREEN = 2;
+	final YELLOW = 3;
+	final BLUE = 4;
+	final MAGENTA = 5;
+	final CYAN = 6;
+	final WHITE = 7;
+	final DEFAULT = 9;
+	final ORANGE = 216;
+	final DARK_ORANGE = 215;
+	final ORANGE_BRIGHT = 208;
+}
+
+enum abstract AnsiTextAttribute(Int)
+{
+	/**
+	 * All colors/text-attributes off
+	 */
+	final RESET = 0;
+	
+	final INTENSITY_BOLD = 1;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final INTENSITY_FAINT = 2;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final ITALIC = 3;
+	
+	final UNDERLINE_SINGLE = 4;
+	
+	final BLINK_SLOW = 5;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final BLINK_FAST = 6;
+	
+	final NEGATIVE = 7;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final HIDDEN = 8;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final STRIKETHROUGH = 9;
+	
+	/**
+	 * Not widely supported.
+	 */
+	final UNDERLINE_DOUBLE = 21;
+	
+	final INTENSITY_OFF = 22;
+	
+	final ITALIC_OFF = 23;
+	
+	final UNDERLINE_OFF = 24;
+	
+	final BLINK_OFF = 25;
+	
+	final NEGATIVE_OFF = 27;
+	
+	final HIDDEN_OFF = 28;
+	
+	final STRIKTHROUGH_OFF = 29;
+}
+
+class Ansi
+{
+	/**
+	 * ANSI escape sequence header
+	 */
+	public static inline final ESC = "\x1B[";
+	
+	inline public static function reset(str:String):String return str + ESC + "0m";
+	
+	/**
+	 * sets the given text attribute
+	 */
+	inline public static function attr(str:String, attr:AnsiTextAttribute):String return ESC + (attr) + "m" + str;
+	
+	/**
+	 * set the text background color
+	 *
+	 * <pre><code>
+	 * >>> Ansi.bg(RED) == "\x1B[41m"
+	 * </code></pre>
+	 */
+	inline public static function bg(str:String, color:AnsiColor):String return ESC + "4" + color + "m" + str;
+	
+	/**
+	 * Clears the screen and moves the cursor to the home position
+	 */
+	inline public static function clearScreen():String return ESC + "2Jm";
+	
+	/**
+	 * Clear all characters from current position to the end of the line including the character at the current position
+	 */
+	inline public static function clearLine():String return ESC + "Km";
+	
+	/**
+	 * set the text foreground color
+	 *
+	 * <pre><code>
+	 * >>> Ansi.fg(RED) == "\x1B[31m"
+	 * </code></pre>
+	 */
+	inline public static function fg(str:String, color:AnsiColor):String return ESC + "38;5;" + color + "m" + str;
+	
+	private static var colorSupported:Null<Bool> = null;
+	
+	public static function stripColor(output:String):String
+	{
+		#if sys
+		if (colorSupported == null)
+		{
+			var term = Sys.getEnv("TERM");
+			
+			if (term == "dumb")
+			{
+				colorSupported = false;
+			}
+			else
+			{
+				if (colorSupported != true && term != null)
+				{
+					colorSupported = ~/(?i)-256(color)?$/.match(term)
+						|| ~/(?i)^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/.match(term);
+				}
+				
+				if (colorSupported != true)
+				{
+					colorSupported = Sys.getEnv("TERM_PROGRAM") == "iTerm.app"
+						|| Sys.getEnv("TERM_PROGRAM") == "Apple_Terminal"
+						|| Sys.getEnv("COLORTERM") != null
+						|| Sys.getEnv("ANSICON") != null
+						|| Sys.getEnv("ConEmuANSI") != null
+						|| Sys.getEnv("WT_SESSION") != null;
+				}
+			}
+		}
+		
+		if (colorSupported)
+		{
+			return output;
+		}
+		#end
+		return ~/\x1b\[[^m]*m/g.replace(output, "");
+	}
+}
