@@ -1,21 +1,51 @@
-﻿# VS Impostor Legacy — Nintendo Switch Port
+﻿# VS IMPOSTOR: LEGACY — Nintendo Switch Port
 
-An unofficial Nintendo Switch homebrew port of **VS IMPOSTOR: LEGACY**. This repository contains the full game source and bundled content, with Switch platform support and port changes by **Kacpify**.
+![VS IMPOSTOR: LEGACY promo artwork](https://files.gamebanana.com/img/ss/mods/69ecfeb268eec.jpg)
 
-## Credit and license
+An unofficial Nintendo Switch homebrew port of **VS IMPOSTOR: LEGACY**, based on the public project by [MotorFrogLLC and the VS Impostor team](https://github.com/MotorFrogLLC/impostorLegacyPublic). This repository contains the complete game source and bundled content, plus community Switch support and changes by **Kacpify**. It is not an official release.
 
-The original VS IMPOSTOR: LEGACY game, code, art, music, videos, characters, and other original work belong to their respective creators, including the VS Impostor team and MotorFrogLLC. This is an independent community repository, not an official release. Original project: [MotorFrogLLC/impostorLegacyPublic](https://github.com/MotorFrogLLC/impostorLegacyPublic).
+![NightmareVision engine artwork](assets/legacy/images/branding/UpdogBlack.png)
 
-The upstream repository provides an Apache-2.0 `LICENSE`, preserved here. Keep the license and third-party notices with copies or modifications. Check any separate terms that apply to bundled third-party content; this port does not replace those terms.
+## What’s here
 
-## Nintendo Switch build
+- Nintendo Switch homebrew build targeting a 1280 × 720 display.
+- Story Mode, Freeplay, cutscenes, and local two-player VS Mode.
+- Switch controller and touchscreen support, with Switch-specific settings.
+- Optional performance overlay with frame graph and 1% low display.
+- Debug **Skip Song** control, disabled by default. Enable **Skip Song (Debug)** in Switch settings; press **ZL + ZR + X** to skip, including during cutscenes.
+- Re-encoded music and videos included in the game data.
 
-Builds require the Lime-NX / DevKitPro Switch toolchain and the project’s Switch-enabled Haxe libraries. Once configured, build with:
+## Images
+
+The promo image above is from the original project’s README. The engine artwork is included in the original game assets and credited to NightmareVision. Neither image is new Switch gameplay capture.
+
+## Installing
+
+This project produces a homebrew `.nro`, not an installable `.nsp` package. Copy `ImpostorLegacy.nro` to the Switch SD card’s `switch` folder and launch it with your homebrew menu. On first launch, the game creates `sdmc:/switch/ImpostorLegacy/content/`; user saves and logs are stored under `sdmc:/switch/ImpostorLegacy/`.
+
+When a build is attached to a GitHub release, download its `.nro` asset from the Releases page. Otherwise, build it from source using the steps below.
+
+## Building
+
+A Switch build requires DevKitPro/DevKitA64, the Lime-NX toolchain, and the project’s Switch-enabled Haxe, OpenFL, Flixel, and HXCPP libraries. Follow the [Lime-NX setup guide](https://github.com/Slushi-Github/lime-nx), then run:
 
 ```sh
 lime build switch -final -DHX_NX -D lime-funkin
 ```
 
-The release `.nro` is generated under `export/switch/release/switch/bin/`. This is a homebrew build, not an installable Nintendo package.
+The release output is written to `export/switch/release/switch/bin/ImpostorLegacy.nro`.
 
-See [UPSTREAM_README.md](UPSTREAM_README.md) for the original project information and its existing acknowledgements.
+## Known issues
+
+These are observed or reported issues; fixes are not confirmed yet:
+
+- **Ejected stage placeholder art:** Ejected can show repeated Flixel logos where its speedlines should appear. The supplied run log reported `stages/mira/ejected/speedlines.png` missing, which triggers the fallback logo.
+- **Note-hit stutters:** Frame-time spikes have been reported while pressing notes. Earlier timing logs also showed occasional long input, note, and modchart updates; more Switch testing is needed to isolate the cause.
+- **Long song loading:** Starting a song can leave a black screen for several seconds while audio is decoded. Streaming music remains disabled for this port.
+- **Cutscene performance:** Video frame rate can be low or uneven on Switch and has not been confirmed across all cutscenes.
+
+## Credit and licensing
+
+The original game, code, art, music, videos, characters, and other original work belong to their respective creators, including the VS Impostor team and MotorFrogLLC. This is a community port. The upstream repository’s Apache-2.0 `LICENSE` is preserved here; keep it and any third-party notices with copies or modifications. Separate terms may apply to bundled third-party content.
+
+The original project’s information and acknowledgements are preserved in [UPSTREAM_README.md](UPSTREAM_README.md).
