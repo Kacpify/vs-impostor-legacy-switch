@@ -46,6 +46,6 @@ These are observed or reported issues; fixes are not confirmed yet:
 
 ## Credit and licensing
 
-The original game, code, art, music, videos, characters, and other original work belong to their respective creators, including the VS Impostor team and MotorFrogLLC. This is a community port. The upstream repository’s Apache-2.0 `LICENSE` is preserved here; keep it and any third-party notices with copies or modifications. Separate terms may apply to bundled third-party content.
+The original game, code, art, music, videos, characters, and other original work belong to their respective creators, including the VS Impostor team and MotorFrogLLC/https://vsimpostor.com/. This is a community port. The upstream repository’s Apache-2.0 `LICENSE` is preserved here; keep it and any third-party notices with copies or modifications. Separate terms may apply to bundled third-party content.
 
 The original project’s information and acknowledgements are preserved in [UPSTREAM_README.md](UPSTREAM_README.md).
