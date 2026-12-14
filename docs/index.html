@@ -1,247 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FNF: VS Impostor Legacy — Nintendo Switch Port</title>
-  <meta name="description" content="Locked 60 FPS Nintendo Switch homebrew port of Friday Night Funkin': VS Impostor Legacy — instant loading, 308 MiB NRO, overhauled 2P Local Versus Mode, 25+ Switch options, and full emulator compatibility." />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VS Impostor: Legacy — Switch Port</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <canvas id="starfield" aria-hidden="true"></canvas>
-
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="#top">
-        <span class="joycon-dot cyan"></span>
-        <span class="joycon-dot red"></span>
-        <span class="brand-text">VS IMPOSTOR LEGACY <small>NX</small></span>
-      </a>
-      <nav class="nav">
-        <a href="#features">Features</a>
-        <a href="#versus">2P VS Mode</a>
-        <a href="#options">Switch Options</a>
-        <a href="#compression">308 MiB Build</a>
-        <a href="#install">Install</a>
-      </nav>
-    </div>
-  </header>
-
-  <main id="top">
-    <!-- HERO -->
-    <section class="hero container">
-      <div class="pill-row">
-        <span class="pill cyan">60 FPS LOCKED</span>
-        <span class="pill red">308 MiB NRO (-68%)</span>
-        <span class="pill green">SWITCH + RYUJINX + EDEN</span>
-        <span class="pill gold">SECURITY DLC INCLUDED</span>
+  <main>
+    <header>
+      <h1>VS Impostor: Legacy</h1>
+      <p class="sub">Unofficial Nintendo Switch homebrew port (v0.0.2)</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/kaacper43/vs-impostor-legacy-switch/releases/latest">Download v0.0.2 (.7z — 238 MB)</a>
+        <a class="btn" href="https://github.com/kaacper43/vs-impostor-legacy-switch">GitHub Repo</a>
       </div>
-      <h1>Friday Night Funkin':<br /><span class="grad">VS Impostor Legacy</span><br />for Nintendo Switch</h1>
-      <p class="hero-sub">
-        Native AArch64 C++ homebrew port engineered for buttery-smooth 60 FPS gameplay, near-instant song loads,
-        a completely overhauled 2-Player Local Versus Mode, 25+ dedicated Switch settings, and full emulator support.
+    </header>
+
+    <section>
+      <h2>Install</h2>
+      <ol>
+        <li>Download and extract <code>ImpostorLegacy.nro</code> (~308 MB) from the <code>.7z</code> release archive.</li>
+        <li><strong>Switch:</strong> copy <code>ImpostorLegacy.nro</code> to <code>sdmc:/switch/</code> and launch via Homebrew Menu using Title Takeover (hold R when opening a game).</li>
+        <li><strong>Emulators:</strong> open <code>ImpostorLegacy.nro</code> directly in Ryujinx, Eden, or Sudachi.</li>
+      </ol>
+      <p class="note">Saves, logs, and custom mods (<code>content/</code>) are stored in <code>sdmc:/switch/ImpostorLegacy/</code>.</p>
+    </section>
+
+    <section>
+      <h2>What's in v0.0.2</h2>
+      <ul>
+        <li>60 FPS gameplay (fixed note-hit drops, dense-note slowdowns, and pause/unpause lag).</li>
+        <li>Fast song loading with OGG streaming and asset caching.</li>
+        <li>Full build with Security DLC compressed from ~958 MB down to ~308 MB.</li>
+        <li>Works on real Switch hardware and emulators (Ryujinx, Eden, Sudachi).</li>
+        <li>Rewritten local VS Mode: proper lobby, 2P Human or VS CPU, Score or Accuracy win rules, P2/CPU on the left and P1 on the right, split score HUD, tug-of-war health bar, and results screen.</li>
+        <li>Switch Options menu: CPU boost, OGG streaming, HUD refresh rate, spawn window, audio sync, stick deadzone &amp; stick-as-notes, separate gameplay/menu touch toggles, HD rumble settings, FPS overlay, battery %, debug song skip (<code>ZL+ZR+X</code>), and Unlock All Levels.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>
+        Unofficial port by Kacpify. Original mod by the VS Impostor team &amp;
+        <a href="https://github.com/MotorFrogLLC/impostorLegacyPublic">MotorFrogLLC</a>
+        (<a href="https://vsimpostor.com">vsimpostor.com</a>).
       </p>
-      <div class="hero-cta">
-        <a class="btn primary" href="#install">Install on Switch / Emulator</a>
-        <a class="btn ghost" href="#features">See What's Optimized</a>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-val cyan">60 FPS</div>
-          <div class="stat-lbl">Zero note-hit &amp; dense-chart frame drops</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val red">308 MiB</div>
-          <div class="stat-lbl">Compressed from 958 MiB (-650 MiB saved)</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val green">25+</div>
-          <div class="stat-lbl">Dedicated Nintendo Switch settings</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val gold">2P VS</div>
-          <div class="stat-lbl">Head-to-head Human &amp; VS CPU lobby</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- FEATURES -->
-    <section id="features" class="section container">
-      <div class="section-head">
-        <h2>Engineered for Smooth 60 FPS</h2>
-        <p>Every major bottleneck from menus to dense 16th-note streams was profiled and eliminated.</p>
-      </div>
-      <div class="cards-grid">
-        <article class="card">
-          <div class="card-tag cyan">PERFORMANCE</div>
-          <h3>Zero Note-Hit Frame Drops</h3>
-          <p>Replaced per-hit 9-pass Cairo text redraws and 9 per-hit <code>FlxTween</code> allocations in PsychHUD with zero-allocation float timers and throttled shadow text, and moved HD Rumble IPC onto a dedicated background thread.</p>
-        </article>
-        <article class="card">
-          <div class="card-tag red">DENSE CHARTS</div>
-          <h3>Fast-Path Modchart Engine</h3>
-          <p>Added zero-lookup fast paths across <code>AlphaModifier</code>, <code>ScaleModifier</code>, <code>ConfusionModifier</code>, <code>ReverseModifier</code>, and <code>XModifier</code> — eliminating ~150,000 hash lookups &amp; ~60,000 string allocations per second on heavy charts.</p>
-        </article>
-        <article class="card">
-          <div class="card-tag green">LOADING</div>
-          <h3>Near-Zero Load Times</h3>
-          <p>O(1) in-memory RomFS &amp; SD mod filesystem index, 3-core parallel PNG decoding + in-place premultiplication during Switch CPU Boost, and direct Vorbis OGG audio streaming with zero-stall FIFO buffer timing.</p>
-        </article>
-        <article class="card">
-          <div class="card-tag gold">COMPATIBILITY</div>
-          <h3>Real Switch &amp; Emulators</h3>
-          <p>Automated ELF binary patching neutralizes GCC 16 ARMv9.4 GCS/SME &amp; PMU instructions so the exact same <code>.nro</code> boots cleanly on real Horizon OS hardware as well as Ryujinx, Eden, and Sudachi.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- 2P LOCAL VERSUS -->
-    <section id="versus" class="section container">
-      <div class="section-head">
-        <h2>Overhauled 2P Local Versus Mode</h2>
-        <p>No more guessing which side is yours — clear lobby, live split HUD, tug-of-war bar, and instant rematches.</p>
-      </div>
-      <div class="vs-showcase">
-        <div class="vs-side left">
-          <span class="vs-badge red">LEFT NOTES</span>
-          <h3>Player 2 / CPU Opponent</h3>
-          <ul>
-            <li>Plays the left chart side (Opponent / Dad)</li>
-            <li>Controller 2, Sideways Joy-Con, or Solo <strong>VS CPU</strong></li>
-            <li>Independent score, accuracy %, combo, and Sick/Good/Bad/Shit tracking</li>
-          </ul>
-        </div>
-        <div class="vs-center">
-          <div class="vs-emblem">VS</div>
-          <p class="vs-rule">Choose <strong>Highest Score</strong> or <strong>Highest Accuracy</strong> win rules in the Lobby.</p>
-        </div>
-        <div class="vs-side right">
-          <span class="vs-badge cyan">RIGHT NOTES</span>
-          <h3>Player 1</h3>
-          <ul>
-            <li>Plays the right chart side (Boyfriend)</li>
-            <li>Controller 1, Handheld Mode, or Sideways Joy-Con</li>
-            <li>Live Tug-of-War health bar &amp; center lead tracker during gameplay</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- SWITCH OPTIONS -->
-    <section id="options" class="section container">
-      <div class="section-head">
-        <h2>25+ Nintendo Switch Settings</h2>
-        <p>Every toggle in <strong>Options &rarr; Switch</strong> is wired directly into the engine.</p>
-      </div>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="perf">Performance &amp; Audio</button>
-        <button class="tab" data-tab="input">Controls &amp; Touch</button>
-        <button class="tab" data-tab="rumble">HD Rumble</button>
-        <button class="tab" data-tab="system">Overlay &amp; System</button>
-      </div>
-      <div class="tab-panels">
-        <div class="tab-panel active" id="tab-perf">
-          <ul class="opt-list">
-            <li><strong>Fast Loading CPU Boost</strong> — Temporarily boosts CPU clock during song loads.</li>
-            <li><strong>Streamed Song Audio</strong> — Streams OGG audio directly from RomFS for instant load &amp; low RAM.</li>
-            <li><strong>Score HUD Refresh</strong> — Instant (60Hz), Balanced (5Hz), or Ultra (3Hz).</li>
-            <li><strong>Note Spawn Window</strong> — Compact (1.6s), Balanced (2.1s), or Wide (3.0s).</li>
-            <li><strong>Audio Sync Tolerance</strong> — Tight (40ms), Balanced (60ms), or Relaxed (90ms).</li>
-            <li><strong>Auto Low Quality (Handheld)</strong> — Auto-enables low quality backgrounds when undocked.</li>
-            <li><strong>Low Quality / Shaders / Anti-Aliasing / GPU Caching</strong> — Full visual performance controls.</li>
-          </ul>
-        </div>
-        <div class="tab-panel" id="tab-input">
-          <ul class="opt-list">
-            <li><strong>Gameplay Control Layout</strong> — Split Classic, Shoulder Pro, or Single Joy-Con.</li>
-            <li><strong>Analog Stick Deadzone</strong> — Tunable 5%–45% deadzone to eliminate Joy-Con drift.</li>
-            <li><strong>Analog Stick Plays Notes</strong> — Optionally tilt the Left Stick to hit Left/Down/Up/Right notes.</li>
-            <li><strong>Touchscreen Gameplay Lanes</strong> — 4 vertical touch lanes in handheld mode.</li>
-            <li><strong>Touchscreen Menu Taps</strong> — Independent toggle for tapping menu buttons.</li>
-          </ul>
-        </div>
-        <div class="tab-panel" id="tab-rumble">
-          <ul class="opt-list">
-            <li><strong>HD Rumble (Master)</strong> — Runs off-thread on a dedicated worker for zero gameplay lag.</li>
-            <li><strong>HD Rumble Intensity</strong> — Adjustable 25%–100% vibration strength.</li>
-            <li><strong>Rumble on Note Hits</strong> — Optional per-note haptic pulse.</li>
-            <li><strong>Rumble on Misses &amp; Events</strong> — Distinct feedback for misses and dramatic stage hits.</li>
-          </ul>
-        </div>
-        <div class="tab-panel" id="tab-system">
-          <ul class="opt-list">
-            <li><strong>Performance Overlay</strong> — Draggable FPS &amp; 1% low graph (SD logging only when visible).</li>
-            <li><strong>Compact FPS Overlay</strong> — Sleek single-line FPS / 1% low / max frame time bar.</li>
-            <li><strong>Battery % HUD Badge</strong> — Live Switch battery % &amp; charging indicator in top-right corner.</li>
-            <li><strong>Auto-Pause on Suspend</strong> — Automatically pauses when returning to HOME.</li>
-            <li><strong>Skip Song (Debug) &amp; Unlock All Levels</strong> — Built-in testing &amp; sandbox toggles.</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- COMPRESSION BREAKDOWN -->
-    <section id="compression" class="section container">
-      <div class="section-head">
-        <h2>958 MiB &rarr; 308 MiB Compression</h2>
-        <p>Full base game + Security DLC packed into a single compact <code>ImpostorLegacy.nro</code> with zero broken sprite coordinates.</p>
-      </div>
-      <div class="bars">
-        <div class="bar-row">
-          <div class="bar-meta"><span>OGG Audio (Stereo Inst + Mono 32kHz Voices)</span><span>426.3 MiB &rarr; <strong>126.7 MiB</strong></span></div>
-          <div class="bar-track"><div class="bar-fill cyan" style="width: 30%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-meta"><span>PNG Sprites &amp; Stages (128/256-col Palette, Lossless Notes)</span><span>234.5 MiB &rarr; <strong>76.7 MiB</strong></span></div>
-          <div class="bar-track"><div class="bar-fill red" style="width: 33%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-meta"><span>MP4 Cutscenes (540p H.264 + Faststart)</span><span>89.7 MiB &rarr; <strong>22.8 MiB</strong></span></div>
-          <div class="bar-track"><div class="bar-fill gold" style="width: 25%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-meta"><span>Fonts (Per-Language Subsets across all 30+ Languages)</span><span>73.7 MiB &rarr; <strong>6.9 MiB</strong></span></div>
-          <div class="bar-track"><div class="bar-fill green" style="width: 9%"></div></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- INSTALL -->
-    <section id="install" class="section container">
-      <div class="section-head">
-        <h2>Installation &amp; Controls</h2>
-        <p>Works out of the box on modded Nintendo Switch consoles and Switch emulators.</p>
-      </div>
-      <div class="cards-grid two-col">
-        <article class="card">
-          <div class="card-tag cyan">NINTENDO SWITCH</div>
-          <h3>Real Hardware (Atmosph&egrave;re)</h3>
-          <ol class="steps">
-            <li>Copy <code>ImpostorLegacy.nro</code> to <code>sdmc:/switch/ImpostorLegacy/</code>.</li>
-            <li>Launch Homebrew Menu via <strong>Title Takeover</strong> (hold <code>R</code> while opening any installed game for full RAM — Applet Mode is detected automatically).</li>
-            <li>Optional SD mods go in <code>sdmc:/switch/ImpostorLegacy/content/</code>.</li>
-          </ol>
-        </article>
-        <article class="card">
-          <div class="card-tag red">EMULATORS</div>
-          <h3>Ryujinx / Eden / Sudachi</h3>
-          <ol class="steps">
-            <li>Open your emulator and select <strong>Load Application from File</strong>.</li>
-            <li>Pick <code>ImpostorLegacy.nro</code> directly — no NSP conversion needed.</li>
-            <li>For 2P Local Versus Mode, map Player 1 &amp; Player 2 controllers (or switch to <strong>VS CPU</strong> inside the VS Lobby!).</li>
-          </ol>
-        </article>
-      </div>
-    </section>
+    </footer>
   </main>
-
-  <footer class="footer">
-    <div class="container">
-      <p>FNF: VS Impostor Legacy — Nintendo Switch Homebrew Port &bull; Built with HaxeFlixel, OpenFL, Lime-NX &amp; libnx</p>
-    </div>
-  </footer>
-
-  <script src="app.js"></script>
 </body>
 </html>
