@@ -1,6 +1,9 @@
-# VS IMPOSTOR: LEGACY — Nintendo Switch Port
+# VS IMPOSTOR: LEGACY Nintendo Switch Port
+
 
 ![VS IMPOSTOR: LEGACY promo artwork](https://files.gamebanana.com/img/ss/mods/69ecfeb268eec.jpg)
+
+https://kaacper43.github.io/vs-impostor-legacy-switch/
 
 An unofficial Nintendo Switch homebrew port of **VS IMPOSTOR: LEGACY**, based on the public project by [MotorFrogLLC and the VS Impostor team](https://github.com/MotorFrogLLC/impostorLegacyPublic). This repository contains the game source and bundled content, plus community Switch support and optimizations by **Kacpify**. It is not an official release.
 
