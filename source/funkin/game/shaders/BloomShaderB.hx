@@ -42,8 +42,8 @@ class BloomShaderB extends FlxShader // BLOOM SHADER BY BBPANZU
 		super();
 		
 		Size.value = [18.0];
-		Quality.value = [8.0];
+		Quality.value = [#if switch 3.0 #else 8.0 #end];
 		dim.value = [2.0];
-		Directions.value = [16.0];
+		Directions.value = [#if switch 8.0 #else 16.0 #end];
 	}
 }

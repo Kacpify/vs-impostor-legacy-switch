@@ -1,14 +1,1 @@
- {
-	"directory": "",
-	"defaultZoom": 1,
-	"isPixelStage": false,
-	
-	"boyfriend": [1500, 260],
-	"girlfriend": [585, 230],
-	"opponent": [0, 260],
-	"secondopp": [-60, 210],
-	"flags":{
-		"weird": true,
-		"windy": true
-	}
-}
+{"directory":"","defaultZoom":1,"isPixelStage":false,"boyfriend":[1500,260],"girlfriend":[585,230],"opponent":[0,260],"secondopp":[-60,210],"flags":{"weird":true,"windy":true}}

@@ -49,32 +49,17 @@ class FunkinCache
 	 */
 	public function clearStoredMemory() // maybe rename
 	{
-		// @:privateAccess
-		// for (key in FlxG.bitmap._cache.keys())
-		// {
-		// 	// ok this is dumb fix this later
-		// 	if (!currentTrackedGraphics.exists(key)
-		// 		&& !key.startsWith('pixels')
-		// 		&& !key.contains('editors/notification_neutral.png')
-		// 		&& !key.contains('editors/notification_success.png')
-		// 		&& !key.contains('editors/notification_warn.png')) // for haxeui is a bit hacky will do for now //find out hwo to avoid haxeui nicer or just do a different caching method //rewrite soonish ok.
-		// 	{
-		// 		disposeGraphic(FlxG.bitmap.get(key));
-		// 	}
-		// }
-		
-		Paths.tempAtlasFramesCache.clear();
-		
 		// clear all sounds that are cached
 		for (key in currentTrackedSounds.keys())
 		{
-			if (!localTrackedAssets.contains(key) && !currentTrackedSounds.permanentKeys.contains(key))
+			if (!isTracked(key) && !currentTrackedSounds.permanentKeys.contains(key))
 			{
 				removeFromCache(key);
 			}
 		}
 		// flags everything to be cleared out next unused memory clear
 		localTrackedAssets.resize(0);
+		localTrackedMap.clear();
 		openfl.Assets.cache.clear("songs");
 	}
 	
@@ -83,17 +68,36 @@ class FunkinCache
 	 */
 	public function clearUnusedMemory()
 	{
+		var freedAny:Bool = false;
 		for (key in currentTrackedGraphics.keys())
 		{
-			if (!localTrackedAssets.contains(key) && !currentTrackedGraphics.permanentKeys.contains(key))
+			if (!isTracked(key) && !currentTrackedGraphics.permanentKeys.contains(key))
 			{
 				removeFromCache(key);
+				freedAny = true;
+			}
+		}
+
+		// Only evict atlas frame entries whose underlying graphic is no longer cached.
+		for (atlasKey in Paths.tempAtlasFramesCache.keys())
+		{
+			final frames = Paths.tempAtlasFramesCache.get(atlasKey);
+			if (frames == null || frames.parent == null || !currentTrackedGraphics.exists(frames.parent.key))
+			{
+				Paths.tempAtlasFramesCache.remove(atlasKey);
 			}
 		}
 		
+		#if switch
+		if (freedAny)
+		{
+			openfl.system.System.gc();
+		}
+		#else
 		openfl.system.System.gc();
 		#if cpp
 		cpp.vm.Gc.compact();
+		#end
 		#end
 	}
 	
@@ -104,6 +108,21 @@ class FunkinCache
 	public final currentTrackedSounds:CacheMap<Sound> = new CacheMap();
 	
 	public final localTrackedAssets:Array<String> = [];
+	final localTrackedMap:Map<String, Bool> = [];
+
+	public inline function markTracked(key:String):Void
+	{
+		if (!localTrackedMap.exists(key))
+		{
+			localTrackedMap.set(key, true);
+			localTrackedAssets.push(key);
+		}
+	}
+
+	inline function isTracked(key:String):Bool
+	{
+		return localTrackedMap.exists(key) || localTrackedAssets.contains(key);
+	}
 	
 	/**
 	 * Removes a asset from the cache
@@ -163,13 +182,21 @@ class FunkinCache
 		if (allowGPU && ClientPrefs.gpuCaching)
 		{
 			bitmap.disposeImage();
+			#if switch
+			// Upload immediately to GL while loading so CPU pixel buffers are freed right away
+			// (avoiding peak RAM accumulation and first-frame upload stutters during gameplay).
+			if (FlxG.stage != null && FlxG.stage.context3D != null)
+			{
+				bitmap.getTexture(FlxG.stage.context3D);
+			}
+			#end
 		}
 		
 		var newGraphic:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, key);
 		newGraphic.persist = true;
 		newGraphic.destroyOnNoUse = false;
 		
-		localTrackedAssets.push(key);
+		markTracked(key);
 		currentTrackedGraphics.set(key, newGraphic);
 		return newGraphic;
 	}
@@ -178,7 +205,7 @@ class FunkinCache
 	{
 		currentTrackedSounds.set(key, sound);
 		
-		localTrackedAssets.push(key);
+		markTracked(key);
 		
 		return sound;
 	}

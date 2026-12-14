@@ -64,6 +64,7 @@ class Paths
 	
 	@:allow(funkin.backend.FunkinCache)
 	static var tempAtlasFramesCache:Map<String, FlxAtlasFrames> = []; // maybe instead of this make a txt cache ?
+	static final SANITIZE_REGEX:EReg = ~/[^- a-zA-Z0-9..\/]+\//g;
 	
 	/**
 	 * Primary function used for pathing.
@@ -81,7 +82,7 @@ class Paths
 		{
 			final modPath:String = modFolders(file, mode);
 			
-			if (FileSystem.exists(modPath)) return modPath;
+			if (#if switch FunkinAssets.fsExistsFast(modPath) #else FileSystem.exists(modPath) #end) return modPath;
 		}
 		#end
 		
@@ -186,14 +187,21 @@ class Paths
 	 * 
 	 * Automatically will attempt to append .ogg and .wav extensions.
 	 */
-	public static inline function music(key:String, ?parentFolder:String, mode:PathsTestMode = NORMAL):Sound
+	public static function music(key:String, ?parentFolder:String, mode:PathsTestMode = NORMAL):Sound
 	{
 		final key = findFileWithExts('music/$key', ['ogg', 'wav'], parentFolder, mode);
 		
+		#if switch
+		if (ClientPrefs.streamedMusic)
+		{
+			final streamed = FunkinAssets.getVorbisSound(key);
+			if (streamed != null) return streamed;
+		}
+		#end
 		return FunkinAssets.getSound(key);
 	}
 	
-	public static inline function trackSwap(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Null<Sound> // not sure if this should be here
+	public static function trackSwap(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Null<Sound> // not sure if this should be here
 	{
 		var name = sanitize(song);
 		
@@ -204,19 +212,17 @@ class Paths
 		
 		songKey = findFileWithExts('songs/$songKey', ['ogg', 'wav'], null, mode);
 		
-		trace(songKey);
-		
-		#if switch
 		if (!FunkinAssets.exists(songKey)) return null;
-		return FunkinAssets.getSoundUnsafe(songKey);
-		#else
-		if (ClientPrefs.streamedMusic) return FunkinAssets.getVorbisSound(songKey);
+		if (ClientPrefs.streamedMusic)
+		{
+			final streamed = FunkinAssets.getVorbisSound(songKey);
+			if (streamed != null) return streamed;
+		}
 		
 		return FunkinAssets.getSoundUnsafe(songKey);
-		#end
 	}
 	
-	public static inline function voices(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Null<Sound>
+	public static function voices(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Null<Sound>
 	{
 		var name = sanitize(song);
 		
@@ -227,17 +233,17 @@ class Paths
 		
 		songKey = findFileWithExts('songs/$songKey', ['ogg', 'wav'], null, mode);
 		
-		#if switch
 		if (!FunkinAssets.exists(songKey)) return null;
-		return FunkinAssets.getSoundUnsafe(songKey);
-		#else
-		if (ClientPrefs.streamedMusic) return FunkinAssets.getVorbisSound(songKey);
+		if (ClientPrefs.streamedMusic)
+		{
+			final streamed = FunkinAssets.getVorbisSound(songKey);
+			if (streamed != null) return streamed;
+		}
 		
 		return FunkinAssets.getSoundUnsafe(songKey);
-		#end
 	}
 	
-	public static inline function inst(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Sound
+	public static function inst(song:String, ?postFix:String, mode:PathsTestMode = NORMAL):Sound
 	{
 		var name = sanitize(song);
 		
@@ -248,13 +254,9 @@ class Paths
 		
 		songKey = findFileWithExts('songs/$songKey', ['ogg', 'wav'], null, mode);
 		
-		#if switch
-		return FunkinAssets.getSound(songKey);
-		#else
 		if (ClientPrefs.streamedMusic) return FunkinAssets.getVorbisSound(songKey) ?? FunkinAssets.getSound(songKey);
 		
 		return FunkinAssets.getSound(songKey);
-		#end
 	}
 	
 	/**
@@ -360,15 +362,18 @@ class Paths
 	 */
 	public static inline function getAtlasFrames(key:String, ?parentFolder:String, allowGPU:Bool = true, mode:PathsTestMode = NORMAL):FlxAtlasFrames
 	{
-		final directPath = getPath('images/$key.png', parentFolder, mode).withoutExtension();
+		final pngPath = getPath('images/$key.png', parentFolder, mode);
+		final directPath = pngPath.withoutExtension();
 		
 		final tempFrames = tempAtlasFramesCache.get(directPath);
-		if (tempFrames != null) return tempFrames;
+		if (tempFrames != null)
+		{
+			if (tempFrames.parent != null) FunkinAssets.cache.markTracked(tempFrames.parent.key);
+			return tempFrames;
+		}
 		
 		final xmlPath = getPath('images/$key.xml', parentFolder, mode);
-		final txtPath = getPath('images/$key.txt', parentFolder, mode);
-		
-		final graphic = image(key, parentFolder, allowGPU, mode);
+		final graphic = FunkinAssets.getGraphic(pngPath, true, allowGPU);
 		
 		// sparrow
 		if (FunkinAssets.exists(xmlPath))
@@ -376,12 +381,13 @@ class Paths
 			// until flixel does null safety
 			@:nullSafety(Off)
 			{
-				final frames = FlxAtlasFrames.fromSparrow(graphic, FunkinAssets.exists(xmlPath) ? FunkinAssets.getContent(xmlPath) : null);
+				final frames = FlxAtlasFrames.fromSparrow(graphic, FunkinAssets.getContent(xmlPath));
 				if (frames != null) tempAtlasFramesCache.set(directPath, frames);
 				return frames;
 			}
 		}
 		
+		final txtPath = getPath('images/$key.txt', parentFolder, mode);
 		@:nullSafety(Off) // until flixel does null safety
 		{
 			final frames = FlxAtlasFrames.fromSpriteSheetPacker(graphic, FunkinAssets.exists(txtPath) ? FunkinAssets.getContent(txtPath) : null);
@@ -392,17 +398,19 @@ class Paths
 	
 	public static inline function getSparrowAtlas(key:String, ?parentFolder:String, ?allowGPU:Bool = true, mode:PathsTestMode = NORMAL):FlxAtlasFrames
 	{
-		final directPath = getPath('images/$key.png', parentFolder, mode).withoutExtension();
+		final pngPath = getPath('images/$key.png', parentFolder, mode);
+		final directPath = pngPath.withoutExtension();
 		final tempFrames = tempAtlasFramesCache.get(directPath);
 		if (tempFrames != null)
 		{
+			if (tempFrames.parent != null) FunkinAssets.cache.markTracked(tempFrames.parent.key);
 			return tempFrames;
 		}
 		
 		final xmlPath = getPath('images/$key.xml', parentFolder, mode);
 		@:nullSafety(Off) // until flixel does null safety
 		{
-			final frames = FlxAtlasFrames.fromSparrow(image(key, parentFolder, allowGPU, mode), FunkinAssets.exists(xmlPath) ? FunkinAssets.getContent(xmlPath) : null);
+			final frames = FlxAtlasFrames.fromSparrow(FunkinAssets.getGraphic(pngPath, true, allowGPU), FunkinAssets.exists(xmlPath) ? FunkinAssets.getContent(xmlPath) : null);
 			if (frames != null) tempAtlasFramesCache.set(directPath, frames);
 			return frames;
 		}
@@ -410,17 +418,19 @@ class Paths
 	
 	public static inline function getPackerAtlas(key:String, ?parentFolder:String, ?allowGPU:Bool = true, mode:PathsTestMode = NORMAL)
 	{
-		final directPath = getPath('images/$key.png', parentFolder, mode).withoutExtension();
+		final pngPath = getPath('images/$key.png', parentFolder, mode);
+		final directPath = pngPath.withoutExtension();
 		final tempFrames = tempAtlasFramesCache.get(directPath);
 		if (tempFrames != null)
 		{
+			if (tempFrames.parent != null) FunkinAssets.cache.markTracked(tempFrames.parent.key);
 			return tempFrames;
 		}
 		
 		final txtPath = getPath('images/$key.txt', parentFolder, mode);
 		@:nullSafety(Off) // until flixel does null safety
 		{
-			final frames = FlxAtlasFrames.fromSpriteSheetPacker(image(key, parentFolder, allowGPU, mode), FunkinAssets.exists(txtPath) ? FunkinAssets.getContent(txtPath) : null);
+			final frames = FlxAtlasFrames.fromSpriteSheetPacker(FunkinAssets.getGraphic(pngPath, true, allowGPU), FunkinAssets.exists(txtPath) ? FunkinAssets.getContent(txtPath) : null);
 			if (frames != null) tempAtlasFramesCache.set(directPath, frames);
 			return frames;
 		}
@@ -433,7 +443,7 @@ class Paths
 	 */
 	public static inline function sanitize(path:String):String
 	{
-		return ~/[^- a-zA-Z0-9..\/]+\//g.replace(path, '').replace(' ', '-').trim().toLowerCase();
+		return SANITIZE_REGEX.replace(path, '').replace(' ', '-').trim().toLowerCase();
 	}
 	
 	/**
@@ -500,6 +510,16 @@ class Paths
 	{
 		if (key.length == 0) return '$MODS_DIRECTORY/';
 
+		#if switch
+		if (FunkinAssets.hasSdModFiles())
+		{
+			final sdPath = '$MODS_DIRECTORY/$key';
+			if (FunkinAssets.fsExistsFast(sdPath)) return sdPath;
+		}
+		final romPath = 'romfs:/content/$key';
+		if (FunkinAssets.fsExistsFast(romPath)) return romPath;
+		return '$MODS_DIRECTORY/$key';
+		#else
 		for (root in getModRoots())
 		{
 			final path = '$root/$key';
@@ -507,6 +527,7 @@ class Paths
 		}
 
 		return '$MODS_DIRECTORY/$key';
+		#end
 	}
 	
 	/**
@@ -514,7 +535,8 @@ class Paths
 	 */
 	public static function modFolders(key:String, mode:PathsTestMode = NORMAL):String
 	{
-		if (FunkinAssets.exists(mods(key))) return mods(key);
+		final baseModPath = mods(key);
+		if (#if switch FunkinAssets.fsExistsFast(baseModPath) #else FunkinAssets.exists(baseModPath) #end) return baseModPath;
 		
 		if (overrideMode != null) mode = overrideMode;
 		
@@ -529,12 +551,11 @@ class Paths
 				continue;
 			}
 			
-			
 			final fileToCheck:String = mods('$mod/$key');
-			if (FunkinAssets.exists(fileToCheck)) return fileToCheck;
+			if (#if switch FunkinAssets.fsExistsFast(fileToCheck) #else FunkinAssets.exists(fileToCheck) #end) return fileToCheck;
 		}
 		
-		return mods(key);
+		return baseModPath;
 	}
 	#end
 	

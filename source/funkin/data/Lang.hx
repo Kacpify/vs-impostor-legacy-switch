@@ -65,10 +65,13 @@ class Lang
 	public static var fallback:Null<Language> = null;
 	
 	static var defaultLanguage:String = 'english';
+	static var _loadedLanguage:String = '';
 	
-	public static function reloadLangFile():Void
+	public static function reloadLangFile(force:Bool = false):Void
 	{
-		fallback = loadLang(defaultLanguage);
+		if (!force && current != null && fallback != null && _loadedLanguage == ClientPrefs.language) return;
+		_loadedLanguage = ClientPrefs.language;
+		if (fallback == null || force) fallback = loadLang(defaultLanguage);
 		
 		current = (ClientPrefs.language == defaultLanguage ? fallback : loadLang(ClientPrefs.language));
 	}

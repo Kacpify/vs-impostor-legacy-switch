@@ -107,6 +107,8 @@ class FreeplayState extends AmongUIState
 	var lerpRating:Float;
 	var intendedScore:Float;
 	var intendedRating:Float;
+	var _lastInfoScore:Int = -1;
+	var _lastInfoAcc:Int = -1;
 	var localWeeks:Array<String> = [''];
 	
 	public var cachedCards:FlxTypedGroup<FreeplayCard>;
@@ -216,9 +218,11 @@ class FreeplayState extends AmongUIState
 		infoText.camera = camUpper;
 		add(infoText);
 
-		versusStatusText = new FlxText(0, FlxG.height - 110, FlxG.width, '', 20);
-		versusStatusText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, FlxTextAlign.CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		versusStatusText = new FlxText(0, FlxG.height - 96, FlxG.width, '', 18);
+		versusStatusText.setFormat(Paths.font("vcr.ttf"), 18, 0xFFFFE66D, FlxTextAlign.CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		versusStatusText.borderSize = 1.5;
 		versusStatusText.camera = camUpper;
+		versusStatusText.zIndex = 24;
 		versusStatusText.visible = localVersusMode;
 		add(versusStatusText);
 		
@@ -577,9 +581,10 @@ class FreeplayState extends AmongUIState
 		else
 		{
 			#if switch
-			if (localVersusMode && !funkin.nx.NXControllerManager.isPlayerConnected(1))
+			if (localVersusMode && !LocalVersusLobbyState.versusCpuMode && !funkin.nx.NXControllerManager.isPlayerConnected(1))
 			{
-				versusStatusText.text = 'Connect a second controller or sideways Joy-Con for Player 2.';
+				final warn = 'P2 controller disconnected! Reconnect P2 or press B for VS Lobby (VS CPU).';
+				if (versusStatusText.text != warn) versusStatusText.text = warn;
 				FlxG.sound.play(Paths.sound('cancelMenu'), 0.7);
 				return;
 			}
@@ -612,15 +617,26 @@ class FreeplayState extends AmongUIState
 	
 	override function update(elapsed:Float)
 	{
-		#if switch
 		if (localVersusMode && versusStatusText != null)
 		{
 			versusStatusText.visible = true;
-			versusStatusText.text = funkin.nx.NXControllerManager.isPlayerConnected(1)
-				? 'LOCAL VS: P1 uses the left chart side; P2 uses the right chart side.'
-				: 'LOCAL VS: Connect a second controller or sideways Joy-Con.';
+			var wantText:String;
+			if (LocalVersusLobbyState.versusCpuMode)
+			{
+				wantText = 'LOCAL VS [VS CPU]  -  CPU = LEFT NOTES  |  P1 = RIGHT NOTES';
+			}
+			else
+			{
+				#if switch
+				wantText = funkin.nx.NXControllerManager.isPlayerConnected(1)
+					? 'LOCAL VS [2P HUMAN]  -  P2 = LEFT NOTES  |  P1 = RIGHT NOTES'
+					: 'LOCAL VS [2P HUMAN]  -  Connect Controller 2 (or press B for VS CPU)';
+				#else
+				wantText = 'LOCAL VS [2P HUMAN]  -  P2 = LEFT NOTES  |  P1 = RIGHT NOTES';
+				#end
+			}
+			if (versusStatusText.text != wantText) versusStatusText.text = wantText;
 		}
-		#end
 
 		if (!lockMovement && cutscenePhase == NONE)
 		{
@@ -734,13 +750,20 @@ class FreeplayState extends AmongUIState
 		lerpScore = MathUtil.fpsLerp(lerpScore, intendedScore, .32);
 		lerpRating = MathUtil.fpsLerp(lerpRating, intendedRating, .18);
 		
-		var scoreVal:String = FlxStringUtil.formatMoney(Math.round(lerpScore), false);
-		var accVal:String = (Math.round(lerpRating * 10000) / 100) + '%';
-		
-		var scoreLine:String = Lang.hasSpecial('rightToLeft') ? '$scoreVal :${score_rating[0]}' : '${score_rating[0]}: $scoreVal';
-		var accLine:String = Lang.hasSpecial('rightToLeft') ? '$accVal :${score_rating[1]}' : '${score_rating[1]}: $accVal';
-		
-		infoText.text = scoreLine + '\n' + accLine;
+		final dispScore:Int = Math.round(lerpScore);
+		final dispAcc:Int = Math.round(lerpRating * 10000);
+		if (dispScore != _lastInfoScore || dispAcc != _lastInfoAcc)
+		{
+			_lastInfoScore = dispScore;
+			_lastInfoAcc = dispAcc;
+			var scoreVal:String = FlxStringUtil.formatMoney(dispScore, false);
+			var accVal:String = (dispAcc / 100) + '%';
+			
+			var scoreLine:String = Lang.hasSpecial('rightToLeft') ? '$scoreVal :${score_rating[0]}' : '${score_rating[0]}: $scoreVal';
+			var accLine:String = Lang.hasSpecial('rightToLeft') ? '$accVal :${score_rating[1]}' : '${score_rating[1]}: $accVal';
+			
+			infoText.text = scoreLine + '\n' + accLine;
+		}
 		
 		super.update(elapsed);
 	}
@@ -841,9 +864,18 @@ class FreeplayState extends AmongUIState
 		PlayState.localVersusMode = localVersusMode;
 		// PlayState.storyMeta.difficulty = 1; // This would be 2 but I just made them all normal difficulty because -hard was annoying lol
 		
+		#if switch
+		if (ClientPrefs.switchCpuBoost) funkin.nx.SwitchSystem.setCpuBoost(true);
+		#end
 		final ret = PlayState.prepareForSong(song);
+		#if switch
+		if (ClientPrefs.switchCpuBoost) funkin.nx.SwitchSystem.setCpuBoost(false);
+		#end
 		
-		if (ret != null) return trace('THIS CHART IS INVALID! FUCK!');
+		if (ret != null)
+		{
+			return trace('THIS CHART IS INVALID! FUCK!');
+		}
 		
 		final switchToCharter:Bool = (FlxG.keys.pressed.SHIFT && ClientPrefs.inDevMode);
 		
@@ -854,10 +886,11 @@ class FreeplayState extends AmongUIState
 	
 	override function destroy()
 	{
-		super.destroy();
-		
 		ClientPrefs.unlockedSongs = localWeeks;
+		super.destroy();
+		#if !switch
 		ClientPrefs.flush();
+		#end
 	}
 	
 	function addWeeks():Void
@@ -886,6 +919,7 @@ class FreeplayState extends AmongUIState
 					song[4], weekData.currency, shouldHideUntilDoubleTrouble, weekData.folder
 				];
 				
+				#if !switch
 				// Lagspike prevention down below
 				// check the array to see if it contains the string of the portrait so we don't cache the same portrait if its already been cached
 				if (!cachedPortraits.contains(song[3]))
@@ -895,6 +929,7 @@ class FreeplayState extends AmongUIState
 					final image:String = 'menu/freeplay/portraits/${song[3]}';
 					if (Paths.fileExists('images/$image.png', LOOSE)) Paths.image(image, LOOSE);
 				}
+				#end
 				songs.push(data);
 			}
 			

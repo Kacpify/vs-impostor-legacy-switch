@@ -156,6 +156,16 @@ class DebugDisplay extends Sprite
 	// Event Handlers
 	override function __enterFrame(deltaTime:Float):Void
 	{
+		if (ClientPrefs.fpsDisplayType == 'Disabled')
+		{
+			if (visible)
+			{
+				displayType = FpsDisplayMode.DISABLED;
+				visible = false;
+			}
+			return;
+		}
+
 		final now:Float = haxe.Timer.stamp() * 1000;
 		times.push(now);
 		while (times[0] < now - 1000)

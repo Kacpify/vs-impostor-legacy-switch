@@ -68,11 +68,14 @@ class RGBGraphics
 		if (!FlxG.renderBlit) push(getDrawItem(camera), indicesLength);
 	}
 	
+	static var _sharedRGBShader:Null<RGBShader> = null;
+
 	function getDrawItem(camera:FlxCamera)
 	{
 		final item = camera._currentDrawItem;
-		item.graphics.rgbShader ??= new RGBShader();
-		item.rgbShader = item.graphics.rgbShader;
+		if (_sharedRGBShader == null) _sharedRGBShader = new RGBShader();
+		item.graphics.rgbShader = _sharedRGBShader;
+		item.rgbShader = _sharedRGBShader;
 		return item;
 	}
 	

@@ -42,6 +42,7 @@ class ScriptGroup implements IFlxDestroyable
 	 * array of all `FunkinScript` instances
 	 */
 	public var members:Array<FunkinScript> = [];
+	var _eventCache:Map<String, Array<FunkinScript>> = [];
 	
 	public function new(?parent:Dynamic)
 	{
@@ -67,6 +68,7 @@ class ScriptGroup implements IFlxDestroyable
 		if (interp.parent != parent) interp.parent = parent;
 		interp.sharedFields = scriptShareables;
 		members.push(script);
+		_eventCache.clear();
 		return true;
 	}
 	
@@ -79,16 +81,37 @@ class ScriptGroup implements IFlxDestroyable
 		}
 	}
 	
+	public inline function hasEvent(event:String):Bool
+	{
+		return _getListeners(event).length > 0;
+	}
+
+	function _getListeners(event:String):Array<FunkinScript>
+	{
+		var list = _eventCache.get(event);
+		if (list == null)
+		{
+			list = [];
+			for (i in members)
+			{
+				if (i != null && i.exists(event)) list.push(i);
+			}
+			_eventCache.set(event, list);
+		}
+		return list;
+	}
+
 	@:inheritDoc(funkin.scripts.FunkinScript.call)
 			public function call(event:String, ?args:Array<Dynamic>, ignoreStops:Bool = false, ?exclusions:Array<String>):Dynamic
 	{
-		// No default empty array: call() runs many times per frame and per note hit,
-		// so a fresh array here was pure garbage.
+		final list = _getListeners(event);
+		if (list.length == 0) return ScriptConstants.CONTINUE_FUNC;
+		
 		var returnVal:Dynamic = ScriptConstants.CONTINUE_FUNC;
 		
-		for (i in members)
+		for (i in list)
 		{
-			if (i == null || !i.exists(event) || (exclusions != null && exclusions.contains(i.name))) continue;
+			if (exclusions != null && exclusions.contains(i.name)) continue;
 			
 			var ret:Dynamic = i.callValue(event, args);
 			
@@ -133,6 +156,7 @@ class ScriptGroup implements IFlxDestroyable
 		@:nullSafety(Off)
 		scriptShareables = null;
 		members = FlxDestroyUtil.destroyArray(members);
+		_eventCache.clear();
 		@:bypassAccessor parent = null;
 	}
 	
@@ -145,5 +169,6 @@ class ScriptGroup implements IFlxDestroyable
 			members.remove(script);
 			script.destroy();
 		}
+		_eventCache.clear();
 	}
 }

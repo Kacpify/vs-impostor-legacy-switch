@@ -22,6 +22,10 @@ class BaseTransitionState extends MusicBeatSubstate
 	public function dispatchFinish()
 	{
 		if (finishCallback != null) finishCallback();
+		#if switch
+		close();
+		#else
 		FlxTimer.wait(0, close);
+		#end
 	}
 }

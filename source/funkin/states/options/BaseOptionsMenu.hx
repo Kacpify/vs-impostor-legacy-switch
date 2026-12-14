@@ -79,10 +79,11 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			bottomBound = 650;
 		}
 		
-		var underlayRows:Int = optionsArray.length;
+		var underlayRows:Int = useOptionOverflow ? maxVisibleOptions : optionsArray.length;
 		optionsUnderlayBaseY = optionStartY - 5;
-		optionsUnderlay = new FlxSprite(panelX, optionsUnderlayBaseY).makeGraphic(676, Std.int((optionSpacing * underlayRows)) + 5, FlxColor.BLACK);
-		optionsUnderlay.alpha = 0.5;
+		final underlayH:Int = useOptionOverflow ? Std.int(bottomBound - topBound) : (Std.int(optionSpacing * underlayRows) + 5);
+		optionsUnderlay = new FlxSprite(panelX, optionsUnderlayBaseY).makeGraphic(676, underlayH, FlxColor.BLACK);
+		optionsUnderlay.alpha = 0.55;
 		add(optionsUnderlay);
 		
 		optionsScrollBar = new ScrollBar(panelX - 16, topBound, 8, Std.int(bottomBound - topBound), 0xFF2C3F3F, 0xFFFFFFFF);
@@ -111,8 +112,12 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		titleObject.antialiasing = ClientPrefs.globalAntialiasing;
 		add(titleObject);
 		
-		descText = new FlxText(468, 580, 710, 'hello');
-		descText.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, FlxTextAlign.CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		descBox = new FlxSprite(panelX, 518).makeGraphic(676, 102, 0xAA0B101C);
+		descBox.scrollFactor.set();
+		add(descBox);
+
+		descText = new FlxText(panelX + 12, 534, 652, 'hello');
+		descText.setFormat(Paths.font('vcr.ttf'), 20, FlxColor.WHITE, FlxTextAlign.CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		descText.offset.y = Math.round((descText.height - descText.size) * .5);
 		descText.scrollFactor.set();
 		descText.borderSize = 1.5;
@@ -267,7 +272,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		curOption = optionsArray[curSelected];
 		descText.text = curOption.description;
 		Lang.arabicTextFix(descText);
-		descText.y = 630 - descText.height;
+		descText.y = descBox != null ? Math.round(descBox.y + (descBox.height - descText.height) * 0.5) : (630 - descText.height);
 		if (boyfriend != null)
 		{
 			boyfriend.visible = curOption.showBoyfriend;
@@ -342,16 +347,18 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		
 		if (optionsUnderlay != null)
 		{
-			optionsUnderlay.y = optionsUnderlayBaseY + currentScrollY;
-			
 			if (useOptionOverflow)
 			{
-				bindToPanel(optionsUnderlay);
+				optionsUnderlay.y = optionsUnderlayBaseY;
 			}
-			else if (optionsUnderlay.clipRect != null)
+			else
 			{
-				optionsUnderlay.clipRect.set(0, 0, optionsUnderlay.width, optionsUnderlay.height);
-				optionsUnderlay.clipRect = optionsUnderlay.clipRect;
+				optionsUnderlay.y = optionsUnderlayBaseY + currentScrollY;
+				if (optionsUnderlay.clipRect != null)
+				{
+					optionsUnderlay.clipRect.set(0, 0, optionsUnderlay.width, optionsUnderlay.height);
+					optionsUnderlay.clipRect = optionsUnderlay.clipRect;
+				}
 			}
 		}
 		

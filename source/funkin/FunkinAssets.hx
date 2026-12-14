@@ -31,21 +31,252 @@ class FunkinAssets
 		animate.FlxAnimateAssets.getBytes = switchAnimateGetBytes;
 		animate.FlxAnimateAssets.getBitmapData = switchAnimateGetBitmapData;
 		animate.FlxAnimateAssets.list = switchAnimateList;
-		Logger.log('FlxAnimate loader configured for Switch RomFS assets', NOTICE);
+		buildSwitchFsIndex();
+		Logger.log('FlxAnimate loader & Switch FS index configured', NOTICE);
 		#end
 	}
 
 	#if switch
+	static var _romfsIndexed:Bool = false;
+	static final _romfsFiles:Map<String, Bool> = [];
+	static final _romfsDirs:Map<String, Array<String>> = [];
+
+	static var _sdModsIndexed:Bool = false;
+	static var _sdModsHasAnyFiles:Bool = false;
+	static final _sdModFiles:Map<String, Bool> = [];
+	static final _sdModDirs:Map<String, Array<String>> = [];
+
+	static inline function normalizeFsPath(path:String):String
+	{
+		var p = path.replace('\\', '/');
+		while (p.indexOf('//') != -1)
+		{
+			final idx = p.indexOf(':/');
+			if (idx != -1)
+			{
+				final prefix = p.substr(0, idx + 2);
+				final rest = p.substr(idx + 2).replace('//', '/');
+				p = prefix + rest;
+			}
+			else
+			{
+				p = p.replace('//', '/');
+			}
+		}
+		if (p.length > 1 && p.endsWith('/') && !p.endsWith(':/')) p = p.substr(0, p.length - 1);
+		return p;
+	}
+
+	static function indexDirectoryRecursive(dir:String, fileMap:Map<String, Bool>, dirMap:Map<String, Array<String>>):Bool
+	{
+		final normDir = normalizeFsPath(dir);
+		if (!FileSystem.exists(normDir) || !FileSystem.isDirectory(normDir)) return false;
+
+		var entries:Array<String>;
+		try
+		{
+			entries = FileSystem.readDirectory(normDir);
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+
+		dirMap.set(normDir, entries);
+		var anyFile:Bool = false;
+		for (entry in entries)
+		{
+			final child = normDir.endsWith(':/') ? (normDir + entry) : ('$normDir/$entry');
+			if (FileSystem.isDirectory(child))
+			{
+				if (indexDirectoryRecursive(child, fileMap, dirMap)) anyFile = true;
+			}
+			else
+			{
+				fileMap.set(child, true);
+				anyFile = true;
+			}
+		}
+		return anyFile;
+	}
+
+	public static function buildSwitchFsIndex():Void
+	{
+		if (!_romfsIndexed)
+		{
+			_romfsFiles.clear();
+			_romfsDirs.clear();
+			indexDirectoryRecursive('romfs:/assets', _romfsFiles, _romfsDirs);
+			indexDirectoryRecursive('romfs:/content', _romfsFiles, _romfsDirs);
+			_romfsIndexed = true;
+		}
+		refreshSdModIndex();
+	}
+
+	public static function refreshSdModIndex():Void
+	{
+		_sdModFiles.clear();
+		_sdModDirs.clear();
+		_sdModsHasAnyFiles = indexDirectoryRecursive(funkin.nx.SwitchSystem.SD_MODS_DIR, _sdModFiles, _sdModDirs);
+		_sdModsIndexed = true;
+	}
+
+	public static inline function hasSdModFiles():Bool
+	{
+		return !_sdModsIndexed || _sdModsHasAnyFiles;
+	}
+
+	public static function fsExistsFast(path:String):Bool
+	{
+		if (path == null || path.length == 0) return false;
+		final norm = normalizeFsPath(path);
+		if (_romfsIndexed && norm.startsWith('romfs:/'))
+		{
+			return _romfsFiles.exists(norm) || _romfsDirs.exists(norm);
+		}
+		if (_sdModsIndexed && (norm == funkin.nx.SwitchSystem.SD_MODS_DIR || norm.startsWith(funkin.nx.SwitchSystem.SD_MODS_DIR + '/')))
+		{
+			if (!_sdModsHasAnyFiles) return norm == funkin.nx.SwitchSystem.SD_MODS_DIR && _sdModDirs.exists(norm);
+			return _sdModFiles.exists(norm) || _sdModDirs.exists(norm);
+		}
+		return FileSystem.exists(norm);
+	}
+
+	public static function fsIsDirectoryFast(path:String):Bool
+	{
+		if (path == null || path.length == 0) return false;
+		final norm = normalizeFsPath(path);
+		if (_romfsIndexed && norm.startsWith('romfs:/'))
+		{
+			return _romfsDirs.exists(norm);
+		}
+		if (_sdModsIndexed && (norm == funkin.nx.SwitchSystem.SD_MODS_DIR || norm.startsWith(funkin.nx.SwitchSystem.SD_MODS_DIR + '/')))
+		{
+			return _sdModDirs.exists(norm);
+		}
+		return FileSystem.exists(norm) && FileSystem.isDirectory(norm);
+	}
+
+	public static function fsReadDirectoryFast(path:String):Array<String>
+	{
+		if (path == null || path.length == 0) return [];
+		final norm = normalizeFsPath(path);
+		if (_romfsIndexed && norm.startsWith('romfs:/'))
+		{
+			final cached = _romfsDirs.get(norm);
+			return cached != null ? cached.copy() : [];
+		}
+		if (_sdModsIndexed && (norm == funkin.nx.SwitchSystem.SD_MODS_DIR || norm.startsWith(funkin.nx.SwitchSystem.SD_MODS_DIR + '/')))
+		{
+			final cached = _sdModDirs.get(norm);
+			return cached != null ? cached.copy() : [];
+		}
+		return FileSystem.exists(norm) && FileSystem.isDirectory(norm) ? FileSystem.readDirectory(norm) : [];
+	}
+
+	/**
+	 * Decodes and premultiplies multiple PNG files in parallel across the Nintendo Switch's
+	 * 3 application CPU cores, then uploads them to OpenGL on the main thread.
+	 */
+	@:nullSafety(Off)
+	public static function preloadImagesParallel(keys:Array<String>, allowGPU:Bool = true):Void
+	{
+		if (keys == null || keys.length == 0) return;
+
+		final pendingKeys:Array<String> = [];
+		final pendingPaths:Array<String> = [];
+		final seen:Map<String, Bool> = [];
+
+		for (key in keys)
+		{
+			if (key == null || key.length == 0 || seen.exists(key)) continue;
+			seen.set(key, true);
+			if (cache.currentTrackedGraphics.exists(key))
+			{
+				cache.markTracked(key);
+				continue;
+			}
+			final resolved = resolvePath(key);
+			if (fsExistsFast(resolved))
+			{
+				pendingKeys.push(key);
+				pendingPaths.push(resolved);
+			}
+		}
+
+		final total = pendingKeys.length;
+		if (total == 0) return;
+
+		// For a single image, decode directly without thread spawn overhead.
+		if (total == 1)
+		{
+			getGraphicUnsafe(pendingKeys[0], true, allowGPU);
+			return;
+		}
+
+		final decoded:Array<Null<lime.graphics.Image>> = [for (_ in 0...total) null];
+		final nextIndexMutex = new sys.thread.Mutex();
+		final doneLock = new sys.thread.Lock();
+		var nextIndex:Int = 0;
+
+		final workerCount:Int = total < 3 ? total : 3;
+		for (_ in 0...workerCount)
+		{
+			sys.thread.Thread.create(() -> {
+				while (true)
+				{
+					nextIndexMutex.acquire();
+					final idx = nextIndex++;
+					nextIndexMutex.release();
+					if (idx >= total) break;
+
+					try
+					{
+						final img = lime.graphics.Image.fromFile(pendingPaths[idx]);
+						if (img != null && img.transparent && !img.premultiplied)
+						{
+							img.premultiplied = true;
+						}
+						decoded[idx] = img;
+					}
+					catch (e:Dynamic)
+					{
+						decoded[idx] = null;
+					}
+				}
+				doneLock.release();
+			});
+		}
+
+		for (_ in 0...workerCount)
+		{
+			doneLock.wait();
+		}
+
+		for (i in 0...total)
+		{
+			final img = decoded[i];
+			if (img != null)
+			{
+				final bmp = BitmapData.fromImage(img);
+				if (bmp != null)
+				{
+					cache.cacheBitmap(pendingKeys[i], bmp, allowGPU);
+				}
+			}
+		}
+	}
+
 	static function switchAnimateExists(path:String, _type:animate.FlxAnimateAssets.AssetType):Bool
 	{
 		path = resolvePath(path);
-		return FileSystem.exists(path) || Assets.exists(path);
+		return fsExistsFast(path) || Assets.exists(path);
 	}
 
 	static function switchAnimateGetText(path:String):String
 	{
 		path = resolvePath(path);
-		if (FileSystem.exists(path)) return File.getContent(path);
+		if (fsExistsFast(path)) return File.getContent(path);
 		if (Assets.exists(path)) return Assets.getText(path);
 		throw 'Could not load FlxAnimate text at [$path]';
 	}
@@ -53,7 +284,7 @@ class FunkinAssets
 	static function switchAnimateGetBytes(path:String):Bytes
 	{
 		path = resolvePath(path);
-		if (FileSystem.exists(path)) return File.getBytes(path);
+		if (fsExistsFast(path)) return File.getBytes(path);
 		if (Assets.exists(path)) return Assets.getBytes(path);
 		throw 'Could not load FlxAnimate bytes at [$path]';
 	}
@@ -61,7 +292,7 @@ class FunkinAssets
 	static function switchAnimateGetBitmapData(path:String):BitmapData
 	{
 		path = resolvePath(path);
-		if (FileSystem.exists(path)) return BitmapData.fromFile(path);
+		if (fsExistsFast(path)) return BitmapData.fromFile(path);
 		if (Assets.exists(path)) return Assets.getBitmapData(path);
 		throw 'Could not load FlxAnimate image at [$path]';
 	}
@@ -71,16 +302,16 @@ class FunkinAssets
 	{
 		path = resolvePath(path);
 		final result:Array<String> = [];
-		if (!FileSystem.exists(path) || !FileSystem.isDirectory(path)) return result;
-		for (entry in FileSystem.readDirectory(path))
+		if (!fsIsDirectoryFast(path)) return result;
+		for (entry in fsReadDirectoryFast(path))
 		{
 			final entryPath = '$path/$entry';
-			if (includeSubDirectories && isDirectory(entryPath))
+			if (includeSubDirectories && fsIsDirectoryFast(entryPath))
 			{
 				for (child in switchAnimateList(entryPath, null, null, true))
 					result.push('$entry/$child');
 			}
-			else if (!FileSystem.isDirectory(entryPath))
+			else if (!fsIsDirectoryFast(entryPath))
 			{
 				result.push(entry);
 			}
@@ -128,10 +359,14 @@ class FunkinAssets
 	static function resolvePath(path:String):String
 	{
 		#if switch
-		if (path != null && !FileSystem.exists(path))
+		if (path != null)
 		{
-			final romPath = funkin.nx.SwitchSystem.toRomfsPath(path);
-			if (FileSystem.exists(romPath)) return romPath;
+			if (path.startsWith('romfs:/') || path.startsWith('sdmc:/')) return path;
+			if (!fsExistsFast(path))
+			{
+				final romPath = funkin.nx.SwitchSystem.toRomfsPath(path);
+				if (fsExistsFast(romPath)) return romPath;
+			}
 		}
 		#end
 		return path;
@@ -144,7 +379,7 @@ class FunkinAssets
 	{
 		path = resolvePath(path);
 		#if (MODS_ALLOWED || ASSET_REDIRECT)
-		if (FileSystem.exists(path)) return File.getBytes(path);
+		if (#if switch fsExistsFast(path) #else FileSystem.exists(path) #end) return File.getBytes(path);
 		#end
 		if (Assets.exists(path)) return Assets.getBytes(path);
 		else
@@ -160,7 +395,7 @@ class FunkinAssets
 	{
 		path = resolvePath(path);
 		#if (MODS_ALLOWED || ASSET_REDIRECT)
-		if (FileSystem.exists(path)) return File.getContent(path);
+		if (#if switch fsExistsFast(path) #else FileSystem.exists(path) #end) return File.getContent(path);
 		else
 		#end
 		if (Assets.exists(path)) return Assets.getText(path);
@@ -179,7 +414,7 @@ class FunkinAssets
 	{
 		path = resolvePath(path);
 		var bitmap:Null<BitmapData> = null;
-		#if (MODS_ALLOWED || ASSET_REDIRECT) if (FileSystem.exists(path)) bitmap = BitmapData.fromFile(path);
+		#if (MODS_ALLOWED || ASSET_REDIRECT) if (#if switch fsExistsFast(path) #else FileSystem.exists(path) #end) bitmap = BitmapData.fromFile(path);
 		else #end if (Assets.exists(path, IMAGE)) bitmap = Assets.getBitmapData(path, useCache);
 		
 		return bitmap;
@@ -192,7 +427,7 @@ class FunkinAssets
 	{
 		path = resolvePath(path);
 		#if (MODS_ALLOWED || ASSET_REDIRECT)
-		if (FileSystem.exists(path)) return true;
+		if (#if switch fsExistsFast(path) #else FileSystem.exists(path) #end) return true;
 		else
 		#end
 		if (Assets.exists(path, type)) return true;
@@ -208,7 +443,7 @@ class FunkinAssets
 	{
 		directory = resolvePath(directory);
 		#if (MODS_ALLOWED || ASSET_REDIRECT)
-		return FileSystem.exists(directory) && FileSystem.isDirectory(directory) ? FileSystem.readDirectory(directory) : [];
+		return #if switch fsReadDirectoryFast(directory) #else (FileSystem.exists(directory) && FileSystem.isDirectory(directory) ? FileSystem.readDirectory(directory) : []) #end;
 		#else
 		if (directory.trim().length == 0) return [];
 		var dir = Assets.list().filter(string -> string.contains(directory));
@@ -220,7 +455,7 @@ class FunkinAssets
 	{
 		directory = resolvePath(directory);
 		#if (MODS_ALLOWED || ASSET_REDIRECT)
-		return FileSystem.exists(directory) && FileSystem.isDirectory(directory);
+		return #if switch fsIsDirectoryFast(directory) #else (FileSystem.exists(directory) && FileSystem.isDirectory(directory)) #end;
 		#else
 		// this method is a bit chopped...
 		if (directory.trim().length == 0) return false;
@@ -238,7 +473,7 @@ class FunkinAssets
 	{
 		if (useCache && cache.currentTrackedGraphics.exists(key))
 		{
-			cache.localTrackedAssets.push(key);
+			cache.markTracked(key);
 			return cache.currentTrackedGraphics.get(key);
 		}
 		
@@ -304,14 +539,14 @@ class FunkinAssets
 	{
 		if (useCache && cache.currentTrackedSounds.exists(key))
 		{
-			cache.localTrackedAssets.push(key);
+			cache.markTracked(key);
 			return cache.currentTrackedSounds.get(key);
 		}
 		
 		var sound:Null<Sound> = null;
 		final resolvedKey = resolvePath(key);
 		
-		#if (MODS_ALLOWED || ASSET_REDIRECT) if (FileSystem.exists(resolvedKey)) sound = Sound.fromFile(resolvedKey);
+		#if (MODS_ALLOWED || ASSET_REDIRECT) if (#if switch fsExistsFast(resolvedKey) #else FileSystem.exists(resolvedKey) #end) sound = Sound.fromFile(resolvedKey);
 		else #end if (Assets.exists(key, SOUND)) sound = Assets.getSound(key, true);
 		
 		if (sound != null)
@@ -331,30 +566,46 @@ class FunkinAssets
 	 * 
 	 * These do not support `.wav` and should be using sparingly
 	 */
-	public static function getVorbisSound(key:String):Null<Sound>
+	public static function getVorbisSound(key:String, useCache:Bool = true):Null<Sound>
 	{
 		if (key.extension() != 'ogg') return null;
+
+		if (useCache && cache.currentTrackedSounds.exists(key))
+		{
+			cache.markTracked(key);
+			return cache.currentTrackedSounds.get(key);
+		}
 		
 		#if !lime_vorbis
 		Logger.log('Vorbis streaming is unavailable for [$key]', WARN);
 		return null;
 		#else
-		final vorbisFile = lime.media.vorbis.VorbisFile.fromFile(resolvePath(key));
-		
+		final resolved = resolvePath(key);
+		if (#if switch !fsExistsFast(resolved) #else !FileSystem.exists(resolved) #end) return null;
+
+		#if switch
+		// AudioBuffer.fromFileStream opens a fresh VorbisFile per AudioSource and caches pcmTotal
+		// for instant O(1) Sound.length, avoiding shared-handle bugs and full-file PCM decode.
+		final buffer = lime.media.AudioBuffer.fromFileStream(resolved);
+		#else
+		final vorbisFile = lime.media.vorbis.VorbisFile.fromFile(resolved);
 		if (vorbisFile == null)
 		{
 			Logger.log('Failed to open Vorbis stream [$key]', WARN);
 			return null;
 		}
-		
 		final buffer = lime.media.AudioBuffer.fromVorbisFile(vorbisFile);
+		#end
+
 		if (buffer == null)
 		{
-			Logger.log('Failed to decode Vorbis stream [$key]', WARN);
+			Logger.log('Failed to open Vorbis stream [$key]', WARN);
 			return null;
 		}
 		
-		return Sound.fromAudioBuffer(buffer);
+		final sound = Sound.fromAudioBuffer(buffer);
+		if (sound != null && useCache) cache.cacheSound(key, sound);
+		return sound;
 		#end
 	}
 }

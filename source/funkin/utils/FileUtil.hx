@@ -24,7 +24,7 @@ class FileUtil
 {
 	public static function browseForFile(options:BrowseOptions, ?onSelect:String->Void, ?onCancel:Void->Void)
 	{
-		#if switch
+		#if (switch || !lime_funkin)
 		if (onCancel != null) onCancel();
 		return;
 		#else
@@ -47,7 +47,7 @@ class FileUtil
 	
 	public static function browseForMultipleFiles(options:BrowseOptions, ?onSelect:Array<String>->Void, ?onCancel:Void->Void)
 	{
-		#if switch
+		#if (switch || !lime_funkin)
 		if (onCancel != null) onCancel();
 		return;
 		#else
@@ -70,7 +70,7 @@ class FileUtil
 	
 	public static function saveFile(data:Dynamic, ?fileName:String, ?onSelect:String->Void, ?onCancel:Void->Void)
 	{
-		#if switch
+		#if (switch || !lime_funkin)
 		if (onCancel != null) onCancel();
 		return;
 		#else

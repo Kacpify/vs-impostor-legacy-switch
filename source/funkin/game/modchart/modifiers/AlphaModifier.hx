@@ -94,6 +94,12 @@ class AlphaModifier extends NoteModifier
 	
 	override function updateNote(beat:Float, note:Note, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			note.rgbShader.flash = 0;
+			note.alphaMod = 1;
+			return;
+		}
 		var player = note.lane;
 		/* @:privateAccess
 			var pos = modMgr.getPos(note.strumTime, modMgr.getVisPos(Conductor.songPosition, note.strumTime, PlayState.instance.songSpeed),
@@ -120,6 +126,11 @@ class AlphaModifier extends NoteModifier
 	
 	override function updateReceptor(beat:Float, receptor:StrumNote, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			receptor.rgbShader.alpha = 1;
+			return;
+		}
 		var alpha = (1 - getSubmodValue("alpha", player)) * (1 - getSubmodValue('alpha${receptor.noteData}', player));
 		if (getSubmodValue("dark", player) != 0 || getSubmodValue('dark${receptor.noteData}', player) != 0)
 		{
@@ -131,6 +142,11 @@ class AlphaModifier extends NoteModifier
 	
 	override function updateNoteSplash(beat:Float, splash:NoteSplash, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			splash.rgbShader.alpha = 1;
+			return;
+		}
 		var alpha = (1 - getSubmodValue('alpha', player)) * (1 - getSubmodValue('alpha${splash.noteData}', player));
 		alpha *= (1 - getSubmodValue('noteSplashAlpha', player)) * (1 - getSubmodValue('noteSplash${splash.noteData}Alpha', player));
 		
@@ -139,6 +155,11 @@ class AlphaModifier extends NoteModifier
 	
 	override function updateSustainSplash(beat:Float, splash:SustainSplash, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			splash.rgbShader.alpha = 1;
+			return;
+		}
 		var alpha = (1 - getSubmodValue('alpha', player)) * (1 - getSubmodValue('alpha${splash.noteData}', player));
 		alpha *= (1 - getSubmodValue('sustainSplashAlpha', player)) * (1 - getSubmodValue('sustainSplash${splash.noteData}Alpha', player));
 		

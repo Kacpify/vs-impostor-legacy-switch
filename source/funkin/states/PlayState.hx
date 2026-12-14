@@ -241,7 +241,7 @@ class PlayState extends MusicBeatState
 	public var songSpeedType:String = "multiplicative";
 	public var noteKillOffset:Float = 350;
 	
-	public var spawnTime:Float = 3000;
+	public var spawnTime:Float = #if switch 2100 #else 3000 #end;
 	
 	/**
 	 * Specialized container for song audio
@@ -251,6 +251,11 @@ class PlayState extends MusicBeatState
 	public var notes:FlxTypedGroup<Note>;
 	public var queueNotes:Array<QueueNote> = [];
 	public var eventNotes:Array<EventNote> = [];
+	var queueNoteIndex:Int = 0;
+	var eventNoteIndex:Int = 0;
+	static final DEFAULT_SV:SpeedEvent = {};
+	var _moveCamArgs:Array<Dynamic> = [''];
+	var _lastWhosTurn:String = '';
 	
 	/**
 	 * Target the game camera follows
@@ -402,6 +407,13 @@ class PlayState extends MusicBeatState
 	public var versusScore:Array<Float> = [0, 0];
 	public var versusHits:Array<Int> = [0, 0];
 	public var versusMisses:Array<Int> = [0, 0];
+	public var versusCombo:Array<Int> = [0, 0];
+	public var versusMaxCombo:Array<Int> = [0, 0];
+	public var versusRatingSum:Array<Float> = [0, 0];
+	public var versusSicks:Array<Int> = [0, 0];
+	public var versusGoods:Array<Int> = [0, 0];
+	public var versusBads:Array<Int> = [0, 0];
+	public var versusShits:Array<Int> = [0, 0];
 	
 	public static var seenCutscene:Bool = false;
 	public static var deathCounter:Int = 0;
@@ -639,6 +651,12 @@ class PlayState extends MusicBeatState
 		
 		#if switch
 		if (ClientPrefs.switchCpuBoost) funkin.nx.SwitchSystem.setCpuBoost(true);
+		spawnTime = switch (ClientPrefs.switchSpawnWindow)
+		{
+			case 'Compact': 1600;
+			case 'Wide': 3000;
+			default: 2100;
+		};
 		#end
 
 		FlxG.sound.music?.stop();
@@ -717,6 +735,65 @@ class PlayState extends MusicBeatState
 		
 		stage = new Stage(SONG.stage);
 		applyStageData(stage.stageData);
+
+		var gfVersion:String = SONG.gfVersion;
+		if (gfVersion == null || gfVersion.length < 1) SONG.gfVersion = gfVersion = 'gf';
+
+		final desiredGfName:String = !stage.stageData.hide_girlfriend ? resolveStageCharacterVariant((allowGFSkin ? ClientPrefs.equipment.get('speakerSkin') : null) ?? gfVersion) : '';
+		final desiredDadName:String = resolveStageCharacterVariant(SONG.player2);
+		final desiredBfName:String = resolveStageCharacterVariant((allowBFSkin ? ClientPrefs.equipment.get('playerSkin') : null) ?? SONG.player1);
+
+		#if switch
+		// Decode & premultiply all stage + character + countdown PNGs in parallel across Switch's 3 CPU cores while CPU boost is active.
+		{
+			final preloadKeys:Array<String> = [];
+			inline function queueImageAsset(assetStr:Null<String>, mode:PathsTestMode = NORMAL):Void
+			{
+				if (assetStr == null || assetStr.length == 0) return;
+				for (part in assetStr.split(','))
+				{
+					final trimmed = part.trim();
+					if (trimmed.length == 0) continue;
+					final pngPath = Paths.getPath('images/$trimmed.png', mode);
+					if (FunkinAssets.exists(pngPath)) preloadKeys.push(pngPath);
+				}
+			}
+			if (stage.stageData.stageObjects != null)
+			{
+				for (info in stage.stageData.stageObjects) queueImageAsset(info.asset);
+			}
+			inline function queueCharImages(charName:String):Void
+			{
+				if (charName == null || charName.length == 0) return;
+				final info = funkin.data.CharacterData.CharacterParser.fetchInfo(charName);
+				if (info != null) queueImageAsset(info.image, LOOSE);
+			}
+			queueCharImages(desiredGfName);
+			queueCharImages(desiredDadName);
+			queueCharImages(desiredBfName);
+			if (isPixelStage)
+			{
+				queueImageAsset('pixelUI/ready-pixel');
+				queueImageAsset('pixelUI/set-pixel');
+				queueImageAsset('pixelUI/date-pixel');
+				for (r in ['sick', 'good', 'bad', 'shit']) queueImageAsset('pixelUI/' + r + '-pixel');
+				for (d in 0...10) queueImageAsset('pixelUI/num' + d + '-pixel');
+			}
+			else
+			{
+				queueImageAsset('ready');
+				queueImageAsset('set');
+				queueImageAsset('go');
+				for (r in ['sick', 'good', 'bad', 'shit', 'epic']) queueImageAsset(r);
+				for (d in 0...10) queueImageAsset('num' + d);
+			}
+			// Preload note/splash/hold-cover sheets in parallel before PlayField creation
+			queueImageAsset('noteSkins/NOTE_assets');
+			queueImageAsset('noteSkins/noteSplashes');
+			queueImageAsset('noteSkins/holdCover');
+			FunkinAssets.preloadImagesParallel(preloadKeys, true);
+		}
+		#end
 		
 		stage.buildStage();
 		phase('stage build');
@@ -743,15 +820,10 @@ class PlayState extends MusicBeatState
 		{
 			for (file in Paths.listAllFilesInDirectory(directory, LOOSE).filter(path -> FunkinScript.isHxFile(path)))
 			{
-				final scriptPath = FunkinScript.getPath(file);
-				
 				initFunkinScript(file);
 			}
 		}
 		addSongScripts('scripts');
-		
-		var gfVersion:String = SONG.gfVersion;
-		if (gfVersion == null || gfVersion.length < 1) SONG.gfVersion = gfVersion = 'gf';
 		
 		if (allowPet)
 		{
@@ -762,20 +834,20 @@ class PlayState extends MusicBeatState
 		
 		if (!stage.stageData.hide_girlfriend)
 		{
-			gf = new Character((allowGFSkin ? ClientPrefs.equipment.get('speakerSkin') : null) ?? gfVersion);
+			gf = new Character(desiredGfName);
 			checkStageFlag(gf);
 			gfGroup.addChar(gf);
 			gfGroup.parent = gf;
 			startCharacterScript(gf.curCharacter, gf);
 		}
 		
-		dad = new Character(SONG.player2);
+		dad = new Character(desiredDadName);
 		checkStageFlag(dad);
 		dadGroup.addChar(dad);
 		dadGroup.parent = dad;
 		startCharacterScript(dad.curCharacter, dad);
 		
-		boyfriend = new Character((allowBFSkin ? ClientPrefs.equipment.get('playerSkin') : null) ?? SONG.player1, true);
+		boyfriend = new Character(desiredBfName, true);
 		checkStageFlag(boyfriend);
 		boyfriendGroup.addChar(boyfriend);
 		boyfriendGroup.parent = boyfriend;
@@ -856,9 +928,9 @@ class PlayState extends MusicBeatState
 		
 		scripts.call('preNoteGeneration', []);
 		
-		#if switch var createPart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) var createPart = perfStart(); #end
 		if (genNotesBeforeCountdown) generatePlayfields();
-		#if switch trace('PlayState playfields ${Std.int((haxe.Timer.stamp() - createPart) * 1000)}ms'); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState playfields ${Std.int((haxe.Timer.stamp() - createPart) * 1000)}ms'); #end
 		generateSong(SONG.song);
 		phase('chart + notes');
 		
@@ -925,7 +997,16 @@ class PlayState extends MusicBeatState
 		Paths.sound('missnote1');
 		Paths.sound('missnote2');
 		Paths.sound('missnote3');
+		if (countdownSounds)
+		{
+			Paths.sound('intro3' + introSoundsSuffix);
+			Paths.sound('intro2' + introSoundsSuffix);
+			Paths.sound('intro1' + introSoundsSuffix);
+			Paths.sound('introGo' + introSoundsSuffix);
+		}
+		#if !switch
 		Paths.music(Paths.sanitize('breakfast'));
+		#end
 		
 		// Updating Discord Rich Presence.
 		resetDiscordRPC();
@@ -941,9 +1022,9 @@ class PlayState extends MusicBeatState
 		
 		callHUDFunc(hud -> hud.cachePopUpScore());
 		
-		#if switch createPart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) createPart = perfStart(); #end
 		super.create();
-		#if switch trace('PlayState super create ${Std.int((haxe.Timer.stamp() - createPart) * 1000)}ms'); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState super create ${Std.int((haxe.Timer.stamp() - createPart) * 1000)}ms'); #end
 		
 		FunkinAssets.cache.clearUnusedMemory();
 		
@@ -1055,6 +1136,23 @@ class PlayState extends MusicBeatState
 		return null;
 	}
 	
+	function resolveStageCharacterVariant(name:String):String
+	{
+		if (name == null || name.length == 0) return name;
+		final info = funkin.data.CharacterData.CharacterParser.fetchInfo(name);
+		if (info == null || info.flags == null) return name;
+		final variants:Null<haxe.DynamicAccess<String>> = info.flags.get('variants');
+		if (variants == null) return name;
+		for (flag => variant in variants)
+		{
+			if (stage.getFlag(flag) || (SONG.flags != null && SONG.flags.get(flag)))
+			{
+				return variant;
+			}
+		}
+		return name;
+	}
+
 	function checkStageFlag(guy:IFlags):Void
 	{
 		var variants:Null<haxe.DynamicAccess<String>> = guy.getFlag('variants');
@@ -1164,7 +1262,7 @@ class PlayState extends MusicBeatState
 			final isPlayer = (lane != 1);
 			
 			final playerControls = localVersusMode ? lane < 2 : lane == 0;
-			final auto = localVersusMode ? lane > 1 : (lane != 0 || cpuControlled);
+			final auto = localVersusMode ? (lane > 1 || (lane == 1 && LocalVersusLobbyState.versusCpuMode)) : (lane != 0 || cpuControlled);
 			
 			var strums = new PlayField(0, 0, SONG.keys, character, isPlayer, auto, playerControls, lane, arrowSkins[lane]);
 			// strums.scale = NoteUtil.getSkinFromID(lane).scale;
@@ -1178,10 +1276,45 @@ class PlayState extends MusicBeatState
 			strums.onNoteHit.add((note, field) -> {
 				setFocusPlayerFromNote(note);
 
-				if (localVersusMode && field.ID >= 0 && field.ID < 2 && !note.isSustainNote)
+				if (localVersusMode && field.ID >= 0 && field.ID < 2)
 				{
-					versusHits[field.ID]++;
-					if (note.ratingData != null) versusScore[field.ID] += note.ratingData.score;
+					if (field.ID == 1) camZooming = true;
+					if (field.playerControls || (!audio.splitVocals && !audio.trackSwap)) audio.hit();
+					if (!note.isSustainNote)
+					{
+						final pid = field.ID;
+						final rd = note.ratingData;
+						versusHits[pid]++;
+						versusCombo[pid]++;
+						if (versusCombo[pid] > versusMaxCombo[pid]) versusMaxCombo[pid] = versusCombo[pid];
+						if (rd != null)
+						{
+							versusScore[pid] += rd.score;
+							versusRatingSum[pid] += rd.ratingMod;
+							switch (rd.name)
+							{
+								case 'epic' | 'sick': versusSicks[pid]++;
+								case 'good': versusGoods[pid]++;
+								case 'bad': versusBads[pid]++;
+								default: versusShits[pid]++;
+							}
+						}
+						else
+						{
+							// CPU opponent auto-hit fallback
+							versusScore[pid] += 350;
+							versusRatingSum[pid] += 1.0;
+							versusSicks[pid]++;
+						}
+						// Live tug-of-war health bar reflects score lead
+						health = FlxMath.bound(1.0 + (versusScore[0] - versusScore[1]) / 3500.0, 0.05, 1.95);
+						updateScoreBar(false);
+						if (pid == 0 && rd != null)
+						{
+							callHUDFunc(hud -> hud.popUpScore(rd.image, versusCombo[0]));
+						}
+					}
+					return;
 				}
 				
 				if (field.ID == 1) camZooming = true;
@@ -1200,7 +1333,15 @@ class PlayState extends MusicBeatState
 				if (localVersusMode)
 				{
 					audio.miss();
-					if (field.ID >= 0 && field.ID < 2 && !note.isSustainNote) versusMisses[field.ID]++;
+					if (field.ID >= 0 && field.ID < 2 && !note.isSustainNote)
+					{
+						final pid = field.ID;
+						versusMisses[pid]++;
+						versusCombo[pid] = 0;
+						versusScore[pid] = Math.max(0, versusScore[pid] - 10);
+						health = FlxMath.bound(1.0 + (versusScore[0] - versusScore[1]) / 3500.0, 0.05, 1.95);
+						updateScoreBar(true);
+					}
 					return;
 				}
 				
@@ -1224,7 +1365,15 @@ class PlayState extends MusicBeatState
 				if (localVersusMode)
 				{
 					audio.miss();
-					if (field.ID >= 0 && field.ID < 2) versusMisses[field.ID]++;
+					if (field.ID >= 0 && field.ID < 2)
+					{
+						final pid = field.ID;
+						versusMisses[pid]++;
+						versusCombo[pid] = 0;
+						versusScore[pid] = Math.max(0, versusScore[pid] - 10);
+						health = FlxMath.bound(1.0 + (versusScore[0] - versusScore[1]) / 3500.0, 0.05, 1.95);
+						updateScoreBar(true);
+					}
 					return;
 				}
 				
@@ -1420,8 +1569,8 @@ class PlayState extends MusicBeatState
 	
 	public function clearNotesBefore(time:Float):Void
 	{
-		while (queueNotes.length > 0 && queueNotes[0].strumTime - 350 < time)
-			queueNotes.shift();
+		while (queueNoteIndex < queueNotes.length && queueNotes[queueNoteIndex].strumTime - 350 < time)
+			queueNoteIndex++;
 			
 		var i:Int = (notes.length - 1);
 		while (i >= 0)
@@ -1552,9 +1701,9 @@ class PlayState extends MusicBeatState
 		curSong = songData.song;
 		
 		audio = new PlayableSong();
-		#if switch var phaseStart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) var phaseStart = perfStart(); #end
 		audio.populate(SONG);
-		#if switch trace('PlayState audio populate ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState audio populate ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); #end
 		audio.hit();
 		add(audio);
 		
@@ -1572,7 +1721,7 @@ class PlayState extends MusicBeatState
 			add(i);
 			
 		final noteData:Array<SongSection> = songData.notes;
-		#if switch phaseStart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) phaseStart = perfStart(); #end
 		
 		// loads note types
 		for (section in noteData)
@@ -1601,9 +1750,9 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		#if switch trace('PlayState note type scripts ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState note type scripts ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
 		var events = getEventsDirect();
-		#if switch trace('PlayState event load ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState event load ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
 		
 		#if debug
 		var cpuTime = Sys.time();
@@ -1737,7 +1886,7 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		#if switch trace('PlayState queue notes build ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState queue notes build ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); phaseStart = perfStart(); #end
 		for (event in events)
 		{
 			final eventName = event.event;
@@ -1761,9 +1910,11 @@ class PlayState extends MusicBeatState
 			eventPushed(event);
 		}
 		
-		eventNotes.sort(function(a:EventNote, b:EventNote) return (a.strumTime > b.strumTime ? 1 : -1));
-		queueNotes.sort(function(a:QueueNote, b:QueueNote) return (a.strumTime > b.strumTime ? 1 : -1));
-		#if switch trace('PlayState events ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); #end
+		eventNotes.sort(function(a:EventNote, b:EventNote) return (a.strumTime < b.strumTime ? -1 : (a.strumTime > b.strumTime ? 1 : 0)));
+		queueNotes.sort(function(a:QueueNote, b:QueueNote) return (a.strumTime < b.strumTime ? -1 : (a.strumTime > b.strumTime ? 1 : 0)));
+		queueNoteIndex = 0;
+		eventNoteIndex = 0;
+		#if (switch && SWITCH_PERF_TRACE) trace('PlayState events ${Std.int((haxe.Timer.stamp() - phaseStart) * 1000)}ms'); #end
 		
 		speedChanges.sort(SortUtil.svSort);
 		
@@ -1785,7 +1936,9 @@ class PlayState extends MusicBeatState
 		
 	public function getSV(time:Float):SpeedEvent
 	{
-		var event:SpeedEvent = {};
+		if (speedChanges.length == 0) return DEFAULT_SV;
+
+		var event:SpeedEvent = DEFAULT_SV;
 		
 		for (shit in speedChanges)
 		{
@@ -1936,6 +2089,14 @@ class PlayState extends MusicBeatState
 			{
 				audio.time = Conductor.songPosition;
 				audio.play();
+				#if switch
+				if (audio.inst != null && audio.inst.playing)
+				{
+					if (SONG.needsVoices) audio.resync(audio.inst.time);
+					Conductor.songPosition = getSongTime();
+					lastResyncStamp = haxe.Timer.stamp();
+				}
+				#end
 			}
 			
 			FlxTimer.globalManager.forEach((i:FlxTimer) -> if (!i.finished) i.active = true);
@@ -1982,9 +2143,23 @@ class PlayState extends MusicBeatState
 		else DiscordClient.changePresence(rpcDescription, rpcSongName, dad.healthIcon, true, songLength - Conductor.songPosition - ClientPrefs.noteOffset);
 	}
 	
+	#if switch
+	private var lastResyncStamp:Float = 0;
+	#end
+
 	function resyncVocals():Void
 	{
 		if (finishTimer != null) return;
+		
+		#if switch
+		final now = haxe.Timer.stamp();
+		if (now - lastResyncStamp < 1.0)
+		{
+			if (audio.inst != null && audio.inst.playing) Conductor.songPosition = audio.inst.time;
+			return;
+		}
+		lastResyncStamp = now;
+		#end
 		
 		audio.pitch = playbackRate;
 		audio.resync(audio.inst.time);
@@ -1999,7 +2174,7 @@ class PlayState extends MusicBeatState
 	var startedCountdown:Bool = false;
 	var canPause:Bool = true;
 	
-	#if switch
+	#if (switch && SWITCH_PERF_TRACE)
 	private var perfMax:Map<String, Float> = new Map();
 	private var perfLastFlush:Float = 0;
 	private var perfFirstUpdate:Bool = true;
@@ -2028,7 +2203,7 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float):Void
 	{
-		#if switch
+		#if (switch && SWITCH_PERF_TRACE)
 		final updateStart = perfStart();
 		#end
 		canPlayAwardSound = true;
@@ -2080,20 +2255,21 @@ class PlayState extends MusicBeatState
 		
 		checkEventNote();
 		
-		#if switch var modTick = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) var modTick = perfStart(); #end
 		if (modifiersRegistered)
 		{
 			modManager.updateTimeline(curDecStep);
 			modManager.update(elapsed);
 		}
 		
-		#if switch perfMark('modchart update', modTick); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('modchart update', modTick); #end
 		final spawnOffset:Float = (spawnTime / songSpeed);
 		
-		while (queueNotes.length > 0 && (queueNotes[0].strumTime - Conductor.songPosition) < spawnOffset)
-			recycleNote(queueNotes.shift());
+		while (queueNoteIndex < queueNotes.length && (queueNotes[queueNoteIndex].strumTime - Conductor.songPosition) < spawnOffset)
+			recycleNote(queueNotes[queueNoteIndex++]);
 			
 		var tempVector = funkin.backend.math.Vector3.get();
+		var tempVector2 = funkin.backend.math.Vector3.get();
 		
 		final canUpdateModchart:Bool = (modifiersRegistered && playFields != null);
 		
@@ -2109,7 +2285,7 @@ class PlayState extends MusicBeatState
 			return pos;
 		}
 		
-		#if switch modTick = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) modTick = perfStart(); #end
 		if (canUpdateModchart)
 		{
 			for (playField in playFields)
@@ -2124,15 +2300,15 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		#if switch perfMark('receptors modchart', modTick); var notesTick = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('receptors modchart', modTick); var notesTick = perfStart(); #end
 		if (generatedMusic)
 		{
 			if (!inCutscene)
 			{
 				if (!cpuControlled) {
-					#if switch final t = perfStart(); #end
+					#if (switch && SWITCH_PERF_TRACE) final t = perfStart(); #end
 					keyShit();
-					#if switch perfMark('keyShit', t); #end
+					#if (switch && SWITCH_PERF_TRACE) perfMark('keyShit', t); #end
 				}
 				else if (boyfriend.holdTimer > Conductor.stepCrotchet * 0.0011 * boyfriend.singDuration
 					&& boyfriend.getAnimName().startsWith('sing')
@@ -2170,10 +2346,11 @@ class PlayState extends MusicBeatState
 					|| (daNote.wasGoodHit && (Conductor.songPosition >= daNote.strumTime + daNote.sustainLength
 						|| (daNote.isSustainEnd && daNote.clipRect != null && daNote.clipRect.height <= 0)))) field.disposeNote(daNote);
 						
-				if (!canUpdateModchart || !daNote.alive || !daNote.exists) {
+				if (!daNote.alive || !daNote.exists) {
 					i --;
 					continue;
 				}
+				if (!canUpdateModchart) continue;
 				
 				// ok modchart stuff
 				
@@ -2191,18 +2368,27 @@ class PlayState extends MusicBeatState
 				
 				if (daNote.isSustainNote)
 				{
-					final futureSongPos = Conductor.getBeat(Conductor.songPosition + daNote.sustainLength);
+					final futureBeat = Conductor.bpmChangeMap.length <= 1
+						? (curDecBeat + (daNote.sustainLength / Conductor.crotchet))
+						: Conductor.getBeat(Conductor.songPosition + daNote.sustainLength);
 					
 					final visPos = ((daNote.visualTime + daNote.visualLength - Conductor.visualPosition) * songSpeed);
 					final diff = (daNote.strumTime + daNote.sustainLength - Conductor.songPosition);
 					
-					var nextPos = modManager.getPos(daNote.strumTime + daNote.sustainLength, visPos, diff, Conductor.getBeat(futureSongPos), daNote.noteData, daNote.lane, daNote);
+					var nextPos = modManager.getPos(daNote.strumTime + daNote.sustainLength, visPos, diff, futureBeat, daNote.noteData, daNote.lane, daNote, tempVector2);
 					
-					final rad = Math.atan2(nextPos.y - pos.y, nextPos.x - pos.x);
-					
-					final deg = (rad * 180 / Math.PI);
-					
-					daNote.angle = (deg - 90);
+					final dx = nextPos.x - pos.x;
+					final dy = nextPos.y - pos.y;
+					final straightVertical = (dx > -0.001 && dx < 0.001);
+					if (straightVertical)
+					{
+						daNote.angle = (dy >= 0) ? 0 : 180;
+					}
+					else
+					{
+						final rad = Math.atan2(dy, dx);
+						daNote.angle = (rad * 180 / Math.PI) - 90;
+					}
 					
 					if (daNote.wasGoodHit && daNote.tailState?.splash != null && field.trackSustainSplashes) daNote.tailState.splash.angle = daNote.angle;
 					
@@ -2215,19 +2401,17 @@ class PlayState extends MusicBeatState
 					}
 					else
 					{
-						final dist:Float = Math.sqrt(Math.pow(pos.y - nextPos.y, 2) + Math.pow(pos.x - nextPos.x, 2));
+						final dist:Float = straightVertical ? Math.abs(dy) : Math.sqrt(dy * dy + dx * dx);
 						
 						daNote.scale.y = daNote.baseScale.y = (dist / (daNote.frameHeight - (daNote.antialiasing ? 1 : 0)));
 					}
 					
 					daNote.clip(daNote.playField.members[daNote.noteData]);
-					
-					nextPos.put();
 				}
 			}
 		}
 		
-		#if switch perfMark('notes loop', notesTick); modTick = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('notes loop', notesTick); modTick = perfStart(); #end
 		if (canUpdateModchart)
 		{
 			for (playField in playFields)
@@ -2248,16 +2432,18 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		#if switch perfMark('splashes modchart', modTick); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('splashes modchart', modTick); #end
 		tempVector.put();
+		tempVector2.put();
 		
-		#if switch var t = perfStart(); #end
-		scripts.call('onUpdate', [elapsed]);
-		#if switch perfMark('onUpdate scripts', t); t = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) var t = perfStart(); #end
+		_updateArgs[0] = elapsed;
+		scripts.call('onUpdate', _updateArgs);
+		#if (switch && SWITCH_PERF_TRACE) perfMark('onUpdate scripts', t); t = perfStart(); #end
 		super.update(elapsed);
-		#if switch perfMark('super.update', t); t = perfStart(); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('super.update', t); t = perfStart(); #end
 		input.update();
-		#if switch perfMark('input.update', t); #end
+		#if (switch && SWITCH_PERF_TRACE) perfMark('input.update', t); #end
 		
 		if (controls.NOTE_TAUNT_P && !inCutscene && !cpuControlled)
 		{
@@ -2306,9 +2492,10 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		#if switch var tPost = perfStart(); #end
-		scripts.call('onUpdatePost', [elapsed]);
-		#if switch
+		#if (switch && SWITCH_PERF_TRACE) var tPost = perfStart(); #end
+		_updateArgs[0] = elapsed;
+		scripts.call('onUpdatePost', _updateArgs);
+		#if (switch && SWITCH_PERF_TRACE)
 		perfMark('onUpdatePost', tPost);
 		if (perfFirstUpdate) { perfFirstUpdate = false; trace('PlayState first update ${Std.int((haxe.Timer.stamp() - updateStart) * 1000)}ms'); }
 		perfFlush();
@@ -2438,13 +2625,18 @@ class PlayState extends MusicBeatState
 		DiscordClient.changePresence("Character Editor", null, null, true);
 	}
 	
+	var _scoreArgs1:Array<Dynamic> = [false];
+	var _popupArgs2:Array<Dynamic> = [null, null];
+	var _keyArgs1:Array<Dynamic> = [0];
+
 	public function updateScoreBar(miss:Bool = false):Void
 	{
-		if (!ScriptConstants.stopping(scripts.call('onUpdateScore', [miss])))
+		_scoreArgs1[0] = miss;
+		if (!scripts.hasEvent('onUpdateScore') || !ScriptConstants.stopping(scripts.call('onUpdateScore', _scoreArgs1)))
 		{
 			callHUDFunc(hud -> hud.onUpdateScore(songScore, funkin.utils.MathUtil.floorDecimal(ratingPercent * 100, 2), songMisses, miss));
 			
-			ScriptConstants.stopping(scripts.call('onUpdateScorePost', [miss]));
+			if (scripts.hasEvent('onUpdateScorePost')) scripts.call('onUpdateScorePost', _scoreArgs1);
 		}
 	}
 	
@@ -2490,17 +2682,18 @@ class PlayState extends MusicBeatState
 	
 	public function checkEventNote():Void
 	{
-		while (eventNotes.length > 0)
+		while (eventNoteIndex < eventNotes.length)
 		{
-			final leStrumTime:Float = eventNotes[0].strumTime;
+			final ev = eventNotes[eventNoteIndex];
+			final leStrumTime:Float = ev.strumTime;
 			
 			if (Conductor.songPosition < leStrumTime) break;
 			
-			final value1:String = eventNotes[0].value1 ?? '';
-			final value2:String = eventNotes[0].value2 ?? '';
+			final value1:String = ev.value1 ?? '';
+			final value2:String = ev.value2 ?? '';
 			
-			triggerEventNote(eventNotes[0].event, value1, value2);
-			eventNotes.shift();
+			eventNoteIndex++;
+			triggerEventNote(ev.event, value1, value2);
 		}
 	}
 	
@@ -2894,14 +3087,20 @@ class PlayState extends MusicBeatState
 				displacement.putWeak();
 			}
 			
-			scripts.call('onMoveCamera', ['gf']);
-			scripts.set('whosTurn', 'gf');
+			_moveCamArgs[0] = 'gf';
+			scripts.call('onMoveCamera', _moveCamArgs);
+			if (_lastWhosTurn != 'gf')
+			{
+				_lastWhosTurn = 'gf';
+				scripts.set('whosTurn', 'gf');
+			}
 			return;
 		}
 		
 		var isDad = !SONG.notes[curSection].mustHitSection;
 		moveCamera(isDad);
-		scripts.call('onMoveCamera', [isDad ? 'dad' : 'boyfriend']);
+		_moveCamArgs[0] = isDad ? 'dad' : 'boyfriend';
+		scripts.call('onMoveCamera', _moveCamArgs);
 	}
 	
 	public function getCharacterCameraPos(char:Null<Character>):FlxPoint
@@ -2955,7 +3154,12 @@ class PlayState extends MusicBeatState
 		
 		desiredPos.put();
 		
-		scripts.set('whosTurn', isDad ? 'dad' : 'boyfriend');
+		final turn = isDad ? 'dad' : 'boyfriend';
+		if (_lastWhosTurn != turn)
+		{
+			_lastWhosTurn = turn;
+			scripts.set('whosTurn', turn);
+		}
 	}
 	
 	/**
@@ -3059,12 +3263,27 @@ class PlayState extends MusicBeatState
 			if (endingSong || transitioning) return;
 			endingSong = true;
 			transitioning = true;
+			LocalVersusResultsState.songTitle = SONG?.song ?? '';
+			LocalVersusResultsState.isCpuOpponent = LocalVersusLobbyState.versusCpuMode;
+			LocalVersusResultsState.winByAccuracy = LocalVersusLobbyState.winByAccuracy;
 			LocalVersusResultsState.player1Score = versusScore[0];
 			LocalVersusResultsState.player1Hits = versusHits[0];
 			LocalVersusResultsState.player1Misses = versusMisses[0];
+			LocalVersusResultsState.player1MaxCombo = versusMaxCombo[0];
+			LocalVersusResultsState.player1RatingSum = versusRatingSum[0];
+			LocalVersusResultsState.player1Sicks = versusSicks[0];
+			LocalVersusResultsState.player1Goods = versusGoods[0];
+			LocalVersusResultsState.player1Bads = versusBads[0];
+			LocalVersusResultsState.player1Shits = versusShits[0];
 			LocalVersusResultsState.player2Score = versusScore[1];
 			LocalVersusResultsState.player2Hits = versusHits[1];
 			LocalVersusResultsState.player2Misses = versusMisses[1];
+			LocalVersusResultsState.player2MaxCombo = versusMaxCombo[1];
+			LocalVersusResultsState.player2RatingSum = versusRatingSum[1];
+			LocalVersusResultsState.player2Sicks = versusSicks[1];
+			LocalVersusResultsState.player2Goods = versusGoods[1];
+			LocalVersusResultsState.player2Bads = versusBads[1];
+			LocalVersusResultsState.player2Shits = versusShits[1];
 			audio.stop();
 			audio.stopInst();
 			FlxG.sound.music?.stop();
@@ -3080,8 +3299,11 @@ class PlayState extends MusicBeatState
 				if (daNote.strumTime < songLength - Conductor.safeZoneOffset) health -= 0.05 * healthLoss;
 			});
 			
-			for (daNote in queueNotes)
+			for (idx in queueNoteIndex...queueNotes.length)
+			{
+				final daNote = queueNotes[idx];
 				if (daNote.strumTime < songLength - Conductor.safeZoneOffset) health -= 0.05 * healthLoss;
+			}
 				
 			if (doDeathCheck()) return;
 		}
@@ -3284,6 +3506,8 @@ class PlayState extends MusicBeatState
 			
 		queueNotes.resize(0);
 		eventNotes.resize(0);
+		queueNoteIndex = 0;
+		eventNoteIndex = 0;
 	}
 	
 	public var totalPlayed:Int = 0;
@@ -3316,9 +3540,11 @@ class PlayState extends MusicBeatState
 			}
 		}
 		
-		scripts.call('onPopUpScore', [note, rating]);
+		_popupArgs2[0] = note;
+		_popupArgs2[1] = rating;
+		if (scripts.hasEvent('onPopUpScore')) scripts.call('onPopUpScore', _popupArgs2);
 		callHUDFunc(hud -> hud.popUpScore(rating.image, combo)); // only pushing the image bc is anyone ever gonna need anything else???
-		scripts.call('onPopUpScorePost', [note, rating]);
+		if (scripts.hasEvent('onPopUpScorePost')) scripts.call('onPopUpScorePost', _popupArgs2);
 	}
 	
 	public inline function getSongTime():Float
@@ -3418,8 +3644,9 @@ class PlayState extends MusicBeatState
 		
 		Conductor.songPosition = prevTime;
 		
-		scripts.call('onKeyPress', [key]);
-		scripts.call('onInputPress', [key]);
+		_keyArgs1[0] = key;
+		if (scripts.hasEvent('onKeyPress')) scripts.call('onKeyPress', _keyArgs1);
+		if (scripts.hasEvent('onInputPress')) scripts.call('onInputPress', _keyArgs1);
 	}
 	
 	function onInputRelease(event:InputEvent):Void
@@ -3452,8 +3679,9 @@ class PlayState extends MusicBeatState
 				}
 			}
 		}
-		scripts.call('onKeyRelease', [key]);
-		scripts.call('onInputRelease', [key]);
+		_keyArgs1[0] = key;
+		if (scripts.hasEvent('onKeyRelease')) scripts.call('onKeyRelease', _keyArgs1);
+		if (scripts.hasEvent('onInputRelease')) scripts.call('onInputRelease', _keyArgs1);
 	}
 	
 	// Hold notes
@@ -3545,6 +3773,9 @@ class PlayState extends MusicBeatState
 	
 	override function destroy()
 	{
+		#if switch
+		funkin.nx.SwitchSystem.setCpuBoost(false);
+		#end
 		instance = null;
 		
 		playbackRate = 1;
@@ -3571,7 +3802,13 @@ class PlayState extends MusicBeatState
 	{
 		super.stepHit();
 		
-		final maxToleratedOffset:Float = (1000 / 60 * playbackRate);
+		final switchTol:Float = #if switch switch (ClientPrefs.switchAudioSync)
+		{
+			case 'Tight': 40.0;
+			case 'Relaxed': 90.0;
+			default: 60.0;
+		} #else (1000 / 60) #end;
+		final maxToleratedOffset:Float = (switchTol * playbackRate);
 		
 		if (audio.inst?.playing)
 		{

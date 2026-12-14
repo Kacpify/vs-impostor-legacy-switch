@@ -82,6 +82,23 @@ class ModManager implements IFlxDestroyable
 	public var modArray:Array<Modifier> = [];
 	
 	public var activeMods:Array<Array<String>> = [[], []]; // by player
+	var activeNoteMods:Array<Array<Modifier>> = [[], []]; // direct object cache matching activeMods
+
+	inline function rebuildActiveNoteMods(player:Int):Void
+	{
+		while (activeNoteMods.length <= player) activeNoteMods.push([]);
+		final dst = activeNoteMods[player];
+		dst.resize(0);
+		final names = activeMods[player];
+		if (names != null)
+		{
+			for (name in names)
+			{
+				final mod = notemodRegister.get(name);
+				if (mod != null) dst.push(mod);
+			}
+		}
+	}
 	
 	inline public function quickRegister(mod:Modifier) registerMod(mod.getName(), mod);
 	
@@ -178,6 +195,7 @@ class ModManager implements IFlxDestroyable
 					if (modParent.shouldExecute(player, modParent.getValue(player)))
 					{
 						activeMods[player].sort((a, b) -> Std.int(register.get(a).getOrder() - register.get(b).getOrder()));
+						rebuildActiveNoteMods(player);
 						return;
 					}
 					for (subname => submod in modParent.submods)
@@ -185,6 +203,7 @@ class ModManager implements IFlxDestroyable
 						if (submod.shouldExecute(player, submod.getValue(player)))
 						{
 							activeMods[player].sort((a, b) -> Std.int(register.get(a).getOrder() - register.get(b).getOrder()));
+							rebuildActiveNoteMods(player);
 							return;
 						}
 					}
@@ -194,6 +213,7 @@ class ModManager implements IFlxDestroyable
 			}
 			
 			activeMods[player].sort((a, b) -> Std.int(register.get(a).getOrder() - register.get(b).getOrder()));
+			rebuildActiveNoteMods(player);
 		}
 	}
 	
@@ -241,17 +261,43 @@ class ModManager implements IFlxDestroyable
 			obj.y = (pos.y - obj.height * .5);
 		}
 		
-		if (activeMods[player] != null)
+		final mods = player < activeNoteMods.length ? activeNoteMods[player] : null;
+		if (mods != null && mods.length > 0 && obj.active)
 		{
-			for (name in activeMods[player])
+			if (note != null)
 			{
-				var mod:Modifier = notemodRegister.get(name);
-				if (mod == null || !obj.active) continue;
-				
-				if (obj is Note) mod.updateNote(beat, cast obj, pos, player);
-				else if (obj is StrumNote) mod.updateReceptor(beat, cast obj, pos, player);
-				else if (obj is NoteSplash) mod.updateNoteSplash(beat, cast obj, pos, player);
-				else if (obj is SustainSplash) mod.updateSustainSplash(beat, cast obj, pos, player);
+				for (mod in mods)
+				{
+					if (!obj.active) break;
+					mod.updateNote(beat, note, pos, player);
+				}
+			}
+			else if (obj is StrumNote)
+			{
+				final strum:StrumNote = cast obj;
+				for (mod in mods)
+				{
+					if (!obj.active) break;
+					mod.updateReceptor(beat, strum, pos, player);
+				}
+			}
+			else if (obj is NoteSplash)
+			{
+				final splash:NoteSplash = cast obj;
+				for (mod in mods)
+				{
+					if (!obj.active) break;
+					mod.updateNoteSplash(beat, splash, pos, player);
+				}
+			}
+			else if (obj is SustainSplash)
+			{
+				final susSplash:SustainSplash = cast obj;
+				for (mod in mods)
+				{
+					if (!obj.active) break;
+					mod.updateSustainSplash(beat, susSplash, pos, player);
+				}
 			}
 		}
 		
@@ -287,15 +333,25 @@ class ModManager implements IFlxDestroyable
 		pos.y = (50 + diff + Note.swagWidth * .5);
 		pos.z = 0;
 		
-		if (activeMods[player] != null)
+		final mods = player < activeNoteMods.length ? activeNoteMods[player] : null;
+		if (mods != null && mods.length > 0)
 		{
-			for (name in activeMods[player])
+			if (exclusions == null)
 			{
-				if (exclusions != null && exclusions.contains(name)) continue; // because some modifiers may want the path without reverse, for example. (which is actually more common than you'd think!)
-				var mod:Modifier = notemodRegister.get(name);
-				if (mod == null) continue;
-				if (!obj.active) continue;
-				pos = mod.getPos(time, diff, tDiff, beat, pos, data, player, obj);
+				for (mod in mods)
+				{
+					if (!obj.active) break;
+					pos = mod.getPos(time, diff, tDiff, beat, pos, data, player, obj);
+				}
+			}
+			else
+			{
+				for (mod in mods)
+				{
+					if (exclusions.contains(mod.getName())) continue;
+					if (!obj.active) break;
+					pos = mod.getPos(time, diff, tDiff, beat, pos, data, player, obj);
+				}
 			}
 		}
 		

@@ -14,10 +14,15 @@ import sys.io.File;
 import haxe.io.Output;
 
 /** Small, movable performance panel and buffered per-run FPS trace. */
+@:headerCode('
+#include <switch.h>
+')
 class SwitchPerfOverlay extends Sprite
 {
 	static inline final WIDTH:Int = 292;
-	static inline final HEIGHT:Int = 142;
+	static inline final HEIGHT_FULL:Int = 142;
+	static inline final HEIGHT_NO_SKIP:Int = 108;
+	static inline final HEIGHT_COMPACT:Int = 28;
 	static inline final GRAPH_X:Int = 9;
 	static inline final GRAPH_Y:Int = 54;
 	static inline final GRAPH_W:Int = 274;
@@ -26,6 +31,14 @@ class SwitchPerfOverlay extends Sprite
 
 	public static var instance(default, null):Null<SwitchPerfOverlay>;
 	public static var logPath(default, null):Null<String>;
+
+	var curHeight:Int = HEIGHT_NO_SKIP;
+	var lastCompact:Bool = false;
+	var lastSkipSong:Bool = false;
+	var batteryBadge:Sprite;
+	var batteryLabel:TextField;
+	var nextBatteryPoll:Float = 0;
+	var psmReady:Bool = false;
 
 	var title:TextField;
 	var stats:TextField;
@@ -38,6 +51,7 @@ class SwitchPerfOverlay extends Sprite
 	var windowStart:Float = 0;
 	var sessionStart:Float = 0;
 	var lastStateName:String = '';
+	var lastStateRef:Null<flixel.FlxState> = null;
 	var windowFrames:Int = 0;
 	var worstMs:Float = 0;
 	var lastWorstMs:Float = 0;
@@ -77,7 +91,7 @@ class SwitchPerfOverlay extends Sprite
 	{
 		final panel = instance;
 		return panel != null && ClientPrefs.switchPerfOverlay && px >= panel.x && px < panel.x + WIDTH
-			&& py >= panel.y && py < panel.y + HEIGHT;
+			&& py >= panel.y && py < panel.y + panel.curHeight;
 	}
 
 	public static function close():Void
@@ -90,6 +104,11 @@ class SwitchPerfOverlay extends Sprite
 			try instance.output.close() catch (e:Dynamic) {}
 			instance.output = null;
 		}
+		if (instance.psmReady)
+		{
+			untyped __cpp__('psmExit()');
+			instance.psmReady = false;
+		}
 	}
 
 	function new()
@@ -99,21 +118,89 @@ class SwitchPerfOverlay extends Sprite
 		mouseChildren = false;
 		x = ClientPrefs.switchOverlayX;
 		y = ClientPrefs.switchOverlayY;
-		visible = ClientPrefs.switchPerfOverlay;
-
-		graphics.beginFill(0x101018, 0.88);
-		graphics.drawRoundRect(0, 0, WIDTH, HEIGHT, 7, 7);
-		graphics.endFill();
-		graphics.beginFill(0x30374A, 0.95);
-		graphics.drawRect(0, 0, WIDTH, 25);
-		graphics.endFill();
+		visible = ClientPrefs.switchPerfOverlay || ClientPrefs.switchShowBattery;
 
 		title = makeText('PERFORMANCE  |  DRAG HERE', 12, 0xFFFFFF, 8, 3, WIDTH - 16, 20);
 		stats = makeText('FPS --  |  1% LOW --  |  MAX -- ms', 12, 0xFFFFFF, 8, 30, WIDTH - 16, 20);
 		graph = new Sprite();
 		addChild(graph);
 		skipLabel = makeText('SKIP SONG  (ZL + ZR + X)', 13, 0xFFFFFF, 8, 113, WIDTH - 16, 22);
-		openLog();
+
+		batteryBadge = new Sprite();
+		batteryBadge.graphics.beginFill(0x101018, 0.86);
+		batteryBadge.graphics.drawRoundRect(0, 0, 102, 26, 6, 6);
+		batteryBadge.graphics.endFill();
+		batteryBadge.visible = false;
+		addChild(batteryBadge);
+
+		batteryLabel = new TextField();
+		batteryLabel.defaultTextFormat = new TextFormat('_sans', 13, 0x74E39A, true);
+		batteryLabel.text = 'BAT --%';
+		batteryLabel.x = 8;
+		batteryLabel.y = 3;
+		batteryLabel.width = 90;
+		batteryLabel.height = 20;
+		batteryLabel.selectable = false;
+		batteryLabel.mouseEnabled = false;
+		batteryBadge.addChild(batteryLabel);
+
+		redrawChrome(true);
+		if (ClientPrefs.switchPerfOverlay) openLog();
+	}
+
+	function redrawChrome(force:Bool = false):Void
+	{
+		final compact = ClientPrefs.switchOverlayCompact;
+		final showSkip = ClientPrefs.switchSkipSong && !compact;
+		final wantPerf = ClientPrefs.switchPerfOverlay;
+		if (!force && compact == lastCompact && showSkip == lastSkipSong) return;
+		lastCompact = compact;
+		lastSkipSong = showSkip;
+		curHeight = compact ? HEIGHT_COMPACT : (showSkip ? HEIGHT_FULL : HEIGHT_NO_SKIP);
+
+		graphics.clear();
+		if (wantPerf)
+		{
+			graphics.beginFill(0x101018, 0.88);
+			graphics.drawRoundRect(0, 0, WIDTH, curHeight, 7, 7);
+			graphics.endFill();
+			if (!compact)
+			{
+				graphics.beginFill(0x30374A, 0.95);
+				graphics.drawRect(0, 0, WIDTH, 25);
+				graphics.endFill();
+			}
+		}
+		title.visible = wantPerf && !compact;
+		stats.visible = wantPerf;
+		stats.y = compact ? 4 : 30;
+		graph.visible = wantPerf && !compact;
+		skipLabel.visible = wantPerf && showSkip;
+	}
+
+	function updateBatteryBadge(now:Float):Void
+	{
+		final wantBat = ClientPrefs.switchShowBattery;
+		batteryBadge.visible = wantBat;
+		if (!wantBat) return;
+		batteryBadge.x = (FlxG.width - 112) - x;
+		batteryBadge.y = 10 - y;
+		if (now < nextBatteryPoll) return;
+		nextBatteryPoll = now + 5.0;
+		if (!psmReady)
+		{
+			var ok:Bool = false;
+			untyped __cpp__('{0} = R_SUCCEEDED(psmInitialize())', ok);
+			psmReady = ok;
+		}
+		if (psmReady)
+		{
+			var pct:Int = 0;
+			var charger:Int = 0;
+			untyped __cpp__('u32 p = 0; PsmChargerType ct = PsmChargerType_Unconnected; if (R_SUCCEEDED(psmGetBatteryChargePercentage(&p))) {0} = (int)p; if (R_SUCCEEDED(psmGetChargerType(&ct))) {1} = (int)ct;', pct, charger);
+			batteryLabel.text = (charger != 0 ? 'BAT $pct% +' : 'BAT $pct%');
+			batteryLabel.textColor = (pct <= 15) ? 0xFF5D5D : (pct <= 30 ? 0xFFD25D : 0x74E39A);
+		}
 	}
 
 	function makeText(value:String, size:Int, color:Int, tx:Float, ty:Float, tw:Float, th:Float):TextField
@@ -152,8 +239,22 @@ class SwitchPerfOverlay extends Sprite
 
 	function sample():Void
 	{
+		final wantPerf = ClientPrefs.switchPerfOverlay;
+		final wantBat = ClientPrefs.switchShowBattery;
+		visible = wantPerf || wantBat;
 		final now = Timer.stamp();
-		visible = ClientPrefs.switchPerfOverlay;
+		updateBatteryBadge(now);
+		if (!wantPerf)
+		{
+			redrawChrome(true);
+			if (ClientPrefs.switchSkipSong && NXControllerManager.pressed(NXButton.ZL) && NXControllerManager.pressed(NXButton.ZR)
+				&& NXControllerManager.justPressed(NXButton.X)) skipSong();
+			lastStamp = 0;
+			return;
+		}
+		redrawChrome(false);
+		if (output == null && logPath == null) openLog();
+
 		handleTouch(now);
 		if (positionDirty && !dragging && now >= savePositionAt)
 		{
@@ -166,17 +267,19 @@ class SwitchPerfOverlay extends Sprite
 		if (lastStamp <= 0)
 		{
 			lastStamp = windowStart = sessionStart = now;
+			lastStateRef = FlxG.state;
 			lastStateName = stateName();
 			nextDraw = now;
-			nextLogFlush = now + 5;
+			nextLogFlush = now + 10;
 			return;
 		}
 
 		final frameMs = (now - lastStamp) * 1000;
 		lastStamp = now;
-		final currentStateName = stateName();
-		if (currentStateName != lastStateName)
+		if (FlxG.state != lastStateRef)
 		{
+			lastStateRef = FlxG.state;
+			final currentStateName = stateName();
 			queueLog('load\t${round1(now - sessionStart)}\t\t\t${round1(frameMs)}\t$currentStateName\n');
 			lastStateName = currentStateName;
 			sampleIndex = 0;
@@ -188,6 +291,7 @@ class SwitchPerfOverlay extends Sprite
 			currentFps = 0;
 			onePercentLow = 0;
 			refreshPanel();
+			flushLog();
 			return;
 		}
 		if (frameMs > 0 && frameMs < 10000)
@@ -197,7 +301,6 @@ class SwitchPerfOverlay extends Sprite
 			if (sampleCount < SAMPLE_CAP) sampleCount++;
 			windowFrames++;
 			if (frameMs > worstMs) worstMs = frameMs;
-			if (frameMs >= 33.3) queueLog('spike\t${round1(now - sessionStart)}\t\t\t${round1(frameMs)}\t${stateName()}\n');
 		}
 
 		final elapsed = now - windowStart;
@@ -206,7 +309,7 @@ class SwitchPerfOverlay extends Sprite
 			currentFps = windowFrames / elapsed;
 			calculateOnePercentLow();
 			lastWorstMs = worstMs;
-			queueLog('summary\t${round1(now - sessionStart)}\t${round1(currentFps)}\t${round1(onePercentLow)}\t${round1(lastWorstMs)}\t${stateName()}\n');
+			queueLog('summary\t${round1(now - sessionStart)}\t${round1(currentFps)}\t${round1(onePercentLow)}\t${round1(lastWorstMs)}\t$lastStateName\n');
 			windowStart = now;
 			windowFrames = 0;
 			worstMs = 0;
@@ -215,11 +318,6 @@ class SwitchPerfOverlay extends Sprite
 		{
 			refreshPanel();
 			nextDraw = now + 1;
-		}
-		if (now >= nextLogFlush)
-		{
-			flushLog();
-			nextLogFlush = now + 5;
 		}
 	}
 
@@ -250,14 +348,19 @@ class SwitchPerfOverlay extends Sprite
 	function refreshPanel():Void
 	{
 		stats.text = 'FPS ${round1(currentFps)}  |  1% LOW ${round1(onePercentLow)}  |  MAX ${round1(lastWorstMs)} ms';
-		final canSkip = FlxG.state is PlayState && PlayState.instance != null
+		if (ClientPrefs.switchOverlayCompact) return;
+		final showSkip = ClientPrefs.switchSkipSong;
+		final canSkip = showSkip && FlxG.state is PlayState && PlayState.instance != null
 			&& !PlayState.instance.paused && !PlayState.instance.endingSong;
 		final skipColor = canSkip ? 0xFFFFFF : 0x888888;
 		if (skipLabel.textColor != skipColor) skipLabel.textColor = skipColor;
 		graph.graphics.clear();
-		graph.graphics.beginFill(canSkip ? 0x8B2735 : 0x3A3A46, 0.95);
-		graph.graphics.drawRoundRect(8, 110, WIDTH - 16, 26, 5, 5);
-		graph.graphics.endFill();
+		if (showSkip)
+		{
+			graph.graphics.beginFill(canSkip ? 0x8B2735 : 0x3A3A46, 0.95);
+			graph.graphics.drawRoundRect(8, 110, WIDTH - 16, 26, 5, 5);
+			graph.graphics.endFill();
+		}
 		graph.graphics.lineStyle(1, 0x5C6478, 0.7);
 		graph.graphics.moveTo(GRAPH_X, GRAPH_Y + GRAPH_H / 2);
 		graph.graphics.lineTo(GRAPH_X + GRAPH_W, GRAPH_Y + GRAPH_H / 2);
@@ -307,7 +410,7 @@ class SwitchPerfOverlay extends Sprite
 		if (dragging && down)
 		{
 			x = Math.max(0, Math.min(FlxG.width - WIDTH, touch.x - dragOffsetX));
-			y = Math.max(0, Math.min(FlxG.height - HEIGHT, touch.y - dragOffsetY));
+			y = Math.max(0, Math.min(FlxG.height - curHeight, touch.y - dragOffsetY));
 			positionDirty = true;
 		}
 		if (dragging && !down)

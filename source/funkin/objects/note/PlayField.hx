@@ -157,15 +157,23 @@ class PlayField extends FlxTypedContainer<StrumNote>
 		
 		grpNoteSplashes = new FlxTypedContainer<NoteSplash>();
 		
-		var splash:NoteSplash = new NoteSplash(100, 100, 0, player);
-		grpNoteSplashes.add(splash);
-		splash.alpha = 0.0;
+		final splashPoolCount:Int = #if switch (isPlayer ? 4 : 1) #else 1 #end;
+		for (_ in 0...splashPoolCount)
+		{
+			var splash:NoteSplash = new NoteSplash(100, 100, 0, player);
+			grpNoteSplashes.add(splash);
+			splash.kill();
+		}
 		
 		grpSusSplashes = new FlxTypedContainer<SustainSplash>();
 		
-		var sus = new SustainSplash(0, 0, 0, 0);
-		grpSusSplashes.add(sus);
-		sus.alpha = 0.0;
+		final susPoolCount:Int = #if switch 4 #else 1 #end;
+		for (_ in 0...susPoolCount)
+		{
+			var sus = new SustainSplash(0, 0, 0, player);
+			grpSusSplashes.add(sus);
+			sus.kill();
+		}
 		
 		splashLayer.add(grpSusSplashes);
 		splashLayer.add(grpNoteSplashes);
@@ -288,7 +296,7 @@ class PlayField extends FlxTypedContainer<StrumNote>
 		return cached != null ? cached : (_hitsound = Paths.sound('hitsound'));
 	}
 	
-	#if switch
+	#if (switch && SWITCH_PERF_TRACE)
 	private static var hitPerfMax:Map<String, Float> = new Map();
 	private static var hitPerfLastFlush:Float = 0;
 	private static function hitPerfMark(name:String, start:Float):Void
@@ -304,16 +312,22 @@ class PlayField extends FlxTypedContainer<StrumNote>
 	}
 	#end
 
+	static var _hitArgs2:Array<Dynamic> = [null, null];
+	static var _excludeArr1:Array<String> = [null];
+	static var _splashArgs2:Array<Dynamic> = [null, null];
+
 	static function noteHit(note:Note, field:PlayField):Void
 	{
-		#if switch var hitStart = haxe.Timer.stamp(); #end
-		var scriptFunc:String = '';
-		if (field.playerControls) scriptFunc = 'goodNoteHit';
-		else scriptFunc = field.ID == 1 ? 'opponentNoteHit' : 'extraNoteHit';
+		#if (switch && SWITCH_PERF_TRACE) var hitStart = haxe.Timer.stamp(); #end
+		final scriptFunc:String = field.playerControls ? 'goodNoteHit' : (field.ID == 1 ? 'opponentNoteHit' : 'extraNoteHit');
+		final preScriptFunc:String = field.playerControls ? 'goodNoteHitPre' : (field.ID == 1 ? 'opponentNoteHitPre' : 'extraNoteHitPre');
 		
-		final scriptArgs:Array<Dynamic> = [note, field.ID];
+		_hitArgs2[0] = note;
+		_hitArgs2[1] = field.ID;
+		final scriptArgs:Array<Dynamic> = _hitArgs2;
 		
-		PlayState.instance.scripts.call('${scriptFunc}Pre', scriptArgs);
+		final ps = PlayState.instance;
+		if (ps.scripts.hasEvent(preScriptFunc)) ps.scripts.call(preScriptFunc, scriptArgs);
 		
 		final strum:StrumNote = note.strum;
 		
@@ -352,9 +366,9 @@ class PlayField extends FlxTypedContainer<StrumNote>
 			#if switch
 			if (!field.autoPlayed && !note.isSustainNote)
 			{
-				final rumbleStart = haxe.Timer.stamp();
+				#if SWITCH_PERF_TRACE final rumbleStart = haxe.Timer.stamp(); #end
 				funkin.nx.NXControllerManager.rumbleNoteHit(note.noteData);
-				hitPerfMark('rumble', rumbleStart);
+				#if SWITCH_PERF_TRACE hitPerfMark('rumble', rumbleStart); #end
 			}
 			#end
 			
@@ -415,19 +429,23 @@ class PlayField extends FlxTypedContainer<StrumNote>
 			shouldSplash = ((note.ratingData = Rating.judgeNote(note, Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.ratingOffset) / PlayState.instance?.playbackRate)).ratingMod >= 1);
 		}
 		
-		#if switch var stageStart = haxe.Timer.stamp(); #end
+		#if (switch && SWITCH_PERF_TRACE) var stageStart = haxe.Timer.stamp(); #end
 		if (field.noteSplashes && shouldSplash) field.spawnSplash(note);
 		field.spawnSusSplash(note, field.playerControls);
-		#if switch hitPerfMark('splashes', stageStart); stageStart = haxe.Timer.stamp(); #end
+		#if (switch && SWITCH_PERF_TRACE) hitPerfMark('splashes', stageStart); stageStart = haxe.Timer.stamp(); #end
 		
-		final globalScript = PlayState.instance.callNoteTypeScript(note.noteType, 'hit', scriptArgs);
+		final globalScript = ps.callNoteTypeScript(note.noteType, 'hit', scriptArgs);
 		
-		final noteScriptRet = PlayState.instance.callNoteTypeScript(note.noteType, scriptFunc, scriptArgs);
-		if (noteScriptRet != ScriptConstants.STOP_FUNC) PlayState.instance.scripts.call(scriptFunc, scriptArgs, false, [note.noteType]);
-		#if switch hitPerfMark('scripts', stageStart); #end
+		final noteScriptRet = ps.callNoteTypeScript(note.noteType, scriptFunc, scriptArgs);
+		if (noteScriptRet != ScriptConstants.STOP_FUNC && ps.scripts.hasEvent(scriptFunc))
+		{
+			_excludeArr1[0] = note.noteType;
+			ps.scripts.call(scriptFunc, scriptArgs, false, _excludeArr1);
+		}
+		#if (switch && SWITCH_PERF_TRACE) hitPerfMark('scripts', stageStart); #end
 		
 		if (!note.isSustainNote) field.disposeNote(note);
-		#if switch hitPerfMark('total', hitStart); #end
+		#if (switch && SWITCH_PERF_TRACE) hitPerfMark('total', hitStart); #end
 	}
 	
 	public static function noteMiss(note:Note, field:PlayField):Void
@@ -522,7 +540,8 @@ class PlayField extends FlxTypedContainer<StrumNote>
 		
 		if (hold && !note.playField?.autoPlayed)
 		{
-			PlayState.instance?.holders.push(char);
+			if (PlayState.instance != null && !PlayState.instance.holders.contains(char))
+				PlayState.instance.holders.push(char);
 			
 			char.holding = true;
 		}
@@ -577,9 +596,13 @@ class PlayField extends FlxTypedContainer<StrumNote>
 				
 				var splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
 				splash.setupNoteSplash(strum, note, skin, note.rgbShader, this);
-				grpNoteSplashes.add(splash);
 				
-				PlayState.instance.scripts.call('onSpawnNoteSplash', [splash, note]);
+				if (PlayState.instance.scripts.hasEvent('onSpawnNoteSplash'))
+				{
+					_splashArgs2[0] = splash;
+					_splashArgs2[1] = note;
+					PlayState.instance.scripts.call('onSpawnNoteSplash', _splashArgs2);
+				}
 				
 				return note.noteSplash = splash;
 			}
@@ -597,9 +620,13 @@ class PlayField extends FlxTypedContainer<StrumNote>
 			{
 				var splash:SustainSplash = grpSusSplashes.recycle(SustainSplash);
 				splash.setupSplash(strum, note, isPlayer, note.rgbShader, this);
-				grpSusSplashes.add(splash);
 				
-				PlayState.instance.scripts.call('onSpawnSustainSplash', [splash, note]);
+				if (PlayState.instance.scripts.hasEvent('onSpawnSustainSplash'))
+				{
+					_splashArgs2[0] = splash;
+					_splashArgs2[1] = note;
+					PlayState.instance.scripts.call('onSpawnSustainSplash', _splashArgs2);
+				}
 				
 				return note.tailState.splash = note.sustainSplash = splash;
 			}

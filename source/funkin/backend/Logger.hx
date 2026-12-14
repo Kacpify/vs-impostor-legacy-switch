@@ -89,7 +89,9 @@ class Logger
 			{
 				final output = haxe.Log.formatOutput(value, infos);
 				writeRunLog('[TRACE] $output');
+				#if debug
 				Sys.println(output);
+				#end
 			};
 		}
 		catch (e:Dynamic)
@@ -118,7 +120,8 @@ class Logger
 
 		runLogPending.push(line);
 		runLogChars += line.length;
-		if (runLogPending.length >= 32 || Timer.stamp() - runLogLastFlush >= 1)
+		// Avoid synchronous SD card flushes mid-gameplay; only flush when buffer gets large.
+		if (runLogPending.length >= 256)
 		{
 			flushRunLog();
 		}
@@ -238,19 +241,21 @@ class Logger
 		
 		var output:String = severity.toString() + haxe.Log.formatOutput(data, pos);
 		
+		#if !switch
 		output = output.fg(getAnsiColourFromSeverity(severity)).reset();
 		
 		// added cuz vsc debugger nulls color term for me so.
 		#if !FORCED_ANSI
 		output = output.stripColor();
 		#end
+		#end
 
 		writeRunLog(output);
-		if (severity == WARN || severity == ERROR) flushRunLog();
+		if (severity == ERROR) flushRunLog();
 		
-		#if sys
+		#if (sys && (!switch || debug))
 		Sys.println(output);
-		#else
+		#elseif !sys
 		trace(output); // idk others lol!
 		#end
 	}

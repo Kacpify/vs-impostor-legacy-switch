@@ -20,7 +20,7 @@ class FadeTransition extends BaseTransitionState
 		
 		sprite.alpha = status == IN ? 0 : 1;
 		final desiredAlpha = status == IN ? 1 : 0;
-		final time = status == IN ? 0.48 : 0.8;
+		final time = #if switch (status == IN ? 0.14 : 0.18) #else (status == IN ? 0.48 : 0.8) #end;
 		
 		FlxTween.tween(sprite, {alpha: desiredAlpha}, time, {onComplete: Void -> dispatchFinish()});
 		

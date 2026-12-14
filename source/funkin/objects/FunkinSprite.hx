@@ -210,7 +210,7 @@ class FunkinSprite extends FlxAnimate
 		if (animationOffsets != null) setAnimOffset(animationOffsets[0], animationOffsets[1]);
 	}
 	
-	final forcedAnimationTimer:FlxTimer = new FlxTimer();
+	var forcedAnimationTimer:Null<FlxTimer> = null;
 	
 	/**
 	 * Plays a animation for a given amount of time and will `dance` when it is done
@@ -222,6 +222,7 @@ class FunkinSprite extends FlxAnimate
 		playAnim(animToPlay, true);
 		
 		if (forced) canPlayAnimations = false;
+		if (forcedAnimationTimer == null) forcedAnimationTimer = new FlxTimer();
 		forcedAnimationTimer.start(duration, tmr -> {
 			if (forced) canPlayAnimations = true;
 			// dance();
@@ -393,7 +394,7 @@ class FunkinSprite extends FlxAnimate
 		
 		if (scalableOffsets) point.scale(scale.x / baseScale.x, scale.y / baseScale.y);
 		
-		if (rotatableOffsets && FlxMath.mod(angle, 360) > 0) point.rotateByDegrees(angle);
+		if (rotatableOffsets && angle != 0 && FlxMath.mod(angle, 360) > 0) point.rotateByDegrees(angle);
 		
 		if (skewableOffsets && (skew.x != 0 || skew.y != 0))
 		{

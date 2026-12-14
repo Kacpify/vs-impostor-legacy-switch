@@ -121,6 +121,30 @@ class NXControllerManager extends FlxBasic
 	var _colorTimer:Float = 0;
 	var _prevTouchPressed:Bool = false;
 	var _prevLanePressed:Array<Bool> = [false, false, false, false];
+	var _touchPool:Array<NXTouchPoint> = [for (_ in 0...8) {id: 0, x: 0.0, y: 0.0}];
+	var _lastRumbleHitTime:Float = 0;
+	var _rumbleMutex:cpp.vm.Mutex = new cpp.vm.Mutex();
+	var _rumbleRunning:Bool = false;
+	var _rumblePending:Bool = false;
+	var _rumblePendingBoth:Bool = false;
+	var _rumblePendingJoy:Int = 0;
+	var _rumblePendingDur:Float = 0;
+	var _rumblePendingAL:Float = 0;
+	var _rumblePendingFL:Float = 160.0;
+	var _rumblePendingAH:Float = 0;
+	var _rumblePendingFH:Float = 320.0;
+	var _rumblePendingHandheld:Bool = false;
+	static var _tauntButtonsCache:Array<NXButton> = [];
+	static var _tauntCacheDirty:Bool = true;
+	static var _tauntCacheSingle:Bool = false;
+	static var _rumbleWorkerData:flixel.nx.FlxJoyConVibration.FlxJoyConVibrationData = {
+		joycon: FlxJoyConType.LEFT,
+		duration: 0.035,
+		amplitude_low: 0.12,
+		frequency_low: 160.0,
+		amplitude_high: 0.20,
+		frequency_high: 320.0
+	};
 	#end
 
 	public static function init():Void
@@ -151,6 +175,7 @@ class NXControllerManager extends FlxBasic
 		try
 		{
 			_vibration = new FlxJoyConVibration();
+			startRumbleThread();
 		}
 		catch (e:Dynamic)
 		{
@@ -171,13 +196,29 @@ class NXControllerManager extends FlxBasic
 		_downMask = Pad.padGetButtonsDown(Pointer.addressOf(_pad)).toInt();
 		_heldMask = Pad.padGetButtons(Pointer.addressOf(_pad)).toInt();
 		_upMask = Pad.padGetButtonsUp(Pointer.addressOf(_pad)).toInt();
-		Pad.padUpdate(Pointer.addressOf(_player2Pad));
-		_player2DownMask = Pad.padGetButtonsDown(Pointer.addressOf(_player2Pad)).toInt();
-		_player2HeldMask = Pad.padGetButtons(Pointer.addressOf(_player2Pad)).toInt();
-		_player2UpMask = Pad.padGetButtonsUp(Pointer.addressOf(_player2Pad)).toInt();
-		var player2Connected:Bool = false;
-		untyped __cpp__('{0} = padIsConnected(&{1})', player2Connected, _player2Pad);
-		_player2Connected = player2Connected;
+		final wantPlayer2 = funkin.states.PlayState.localVersusMode || funkin.states.FreeplayState.localVersusMode;
+		if (wantPlayer2)
+		{
+			Pad.padUpdate(Pointer.addressOf(_player2Pad));
+			_player2DownMask = Pad.padGetButtonsDown(Pointer.addressOf(_player2Pad)).toInt();
+			_player2HeldMask = Pad.padGetButtons(Pointer.addressOf(_player2Pad)).toInt();
+			_player2UpMask = Pad.padGetButtonsUp(Pointer.addressOf(_player2Pad)).toInt();
+			var player2Connected:Bool = false;
+			untyped __cpp__('{0} = padIsConnected(&{1})', player2Connected, _player2Pad);
+			_player2Connected = player2Connected;
+			var player2StyleBits:Int = 0;
+			untyped __cpp__('{0} = (int)padGetStyleSet(&{1})', player2StyleBits, _player2Pad);
+			_player2IsSingleJoyCon = (player2StyleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyLeft')
+				|| player2StyleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyRight'));
+		}
+		else
+		{
+			_player2DownMask = 0;
+			_player2HeldMask = 0;
+			_player2UpMask = 0;
+			_player2Connected = false;
+			_player2IsSingleJoyCon = false;
+		}
 
 		_isHandheld = Pad.padIsHandheld(Pointer.addressOf(_pad));
 
@@ -185,23 +226,16 @@ class NXControllerManager extends FlxBasic
 		untyped __cpp__('{0} = (int)padGetStyleSet(&{1})', styleBits, _pad);
 		_isSingleJoyCon = (styleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyLeft')
 			|| styleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyRight'));
-		var player2StyleBits:Int = 0;
-		untyped __cpp__('{0} = (int)padGetStyleSet(&{1})', player2StyleBits, _player2Pad);
-		_player2IsSingleJoyCon = (player2StyleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyLeft')
-			|| player2StyleBits == untyped __cpp__('HidNpadStyleTag_NpadJoyRight'));
 
 		final sL = Pad.padGetStickPos(Pointer.addressOf(_pad), 0);
 		final sR = Pad.padGetStickPos(Pointer.addressOf(_pad), 1);
-		stickLX = applyDeadzone(sL.x / Hid.JOYSTICK_MAX);
-		stickLY = applyDeadzone(-sL.y / Hid.JOYSTICK_MAX); // Invert Y so down is +1 (Flixel screen coords)
-		stickRX = applyDeadzone(sR.x / Hid.JOYSTICK_MAX);
-		stickRY = applyDeadzone(-sR.y / Hid.JOYSTICK_MAX);
+		final dz = ClientPrefs.switchStickDeadzone;
+		stickLX = applyDeadzone(sL.x / Hid.JOYSTICK_MAX, dz);
+		stickLY = applyDeadzone(-sL.y / Hid.JOYSTICK_MAX, dz); // Invert Y so down is +1 (Flixel screen coords)
+		stickRX = applyDeadzone(sR.x / Hid.JOYSTICK_MAX, dz);
+		stickRY = applyDeadzone(-sR.y / Hid.JOYSTICK_MAX, dz);
 
-		if (_vibration != null)
-		{
-			Reflect.callMethod(_vibration, Reflect.field(_vibration, "updateMode"), [_isHandheld]);
-			_vibration.update(elapsed);
-		}
+		_rumblePendingHandheld = _isHandheld;
 
 		_colorTimer += elapsed;
 		if (_colorTimer >= 2.0)
@@ -237,7 +271,6 @@ class NXControllerManager extends FlxBasic
 	function updateTouchScreen():Void
 	{
 		touches.resize(0);
-		final prevLanes = _prevLanePressed.copy();
 		for (i in 0...4) touchLanePressed[i] = false;
 
 		var count:Int = 0;
@@ -258,7 +291,11 @@ class NXControllerManager extends FlxBasic
 				// Switch touchscreen is natively 1280x720; scale cleanly to FlxG.width x FlxG.height
 				final gx:Float = (tx / 1280.0) * FlxG.width;
 				final gy:Float = (ty / 720.0) * FlxG.height;
-				touches.push({id: tid, x: gx, y: gy});
+				final pt = _touchPool[i];
+				pt.id = tid;
+				pt.x = gx;
+				pt.y = gy;
+				touches.push(pt);
 
 				if (!ClientPrefs.switchTouchControls || SwitchPerfOverlay.containsPoint(gx, gy)) continue;
 				if (gameTouchCount == 0)
@@ -281,9 +318,11 @@ class NXControllerManager extends FlxBasic
 
 		for (i in 0...4)
 		{
-			touchLaneJustPressed[i] = touchLanePressed[i] && !prevLanes[i];
-			touchLaneJustReleased[i] = !touchLanePressed[i] && prevLanes[i];
-			_prevLanePressed[i] = touchLanePressed[i];
+			final cur = touchLanePressed[i];
+			final prev = _prevLanePressed[i];
+			touchLaneJustPressed[i] = cur && !prev;
+			touchLaneJustReleased[i] = !cur && prev;
+			_prevLanePressed[i] = cur;
 		}
 	}
 
@@ -469,11 +508,19 @@ class NXControllerManager extends FlxBasic
 	 * Returns the active Switch buttons for a 4K note direction (0=Left, 1=Down, 2=Up, 3=Right)
 	 * respecting both ClientPrefs.gamepadBinds and Switch control presets / Single Joy-Con mode.
 	 */
+	public static function invalidateButtonCache():Void
+	{
+		#if switch
+		noteButtonCacheReady = false;
+		_tauntCacheDirty = true;
+		#end
+	}
+
 	public static function getNoteButtons(noteData:Int, player:Int = 0):Array<NXButton>
 	{
 		#if switch
 		if (noteData < 0 || noteData > 3) return [];
-		refreshNoteButtonCache();
+		if (!noteButtonCacheReady || ClientPrefs.switchControlPreset != noteButtonCachePreset) refreshNoteButtonCache();
 		return noteButtonCache[player == 1 ? 1 : 0][noteData];
 		#else
 		return [];
@@ -538,9 +585,16 @@ class NXControllerManager extends FlxBasic
 
 	static function buildNoteButtons(noteData:Int, singleJoyCon:Bool):Array<NXButton>
 	{
+		final stickBtn:NXButton = switch (noteData)
+		{
+			case 0: STICK_L_LEFT;
+			case 1: STICK_L_DOWN;
+			case 2: STICK_L_UP;
+			default: STICK_L_RIGHT;
+		};
 		if (singleJoyCon)
 		{
-			return switch (noteData)
+			final arr:Array<NXButton> = switch (noteData)
 			{
 				case 0: [LEFT, Y];
 				case 1: [DOWN, B];
@@ -548,6 +602,8 @@ class NXControllerManager extends FlxBasic
 				case 3: [RIGHT, A];
 				default: [];
 			};
+			if (ClientPrefs.switchStickNotes && !arr.contains(stickBtn)) arr.push(stickBtn);
+			return arr;
 		}
 
 		final action:Action = switch (noteData)
@@ -568,16 +624,19 @@ class NXControllerManager extends FlxBasic
 				if (mapped != null && !out.contains(mapped)) out.push(mapped);
 			}
 		}
-		if (out.length > 0) return out;
-
-		return switch (noteData)
+		if (out.length == 0)
 		{
-			case 0: [LEFT, ZL];
-			case 1: [DOWN, Y];
-			case 2: [UP, X];
-			case 3: [RIGHT, A];
-			default: [];
-		};
+			switch (noteData)
+			{
+				case 0: out.push(LEFT); out.push(ZL);
+				case 1: out.push(DOWN); out.push(Y);
+				case 2: out.push(UP); out.push(X);
+				case 3: out.push(RIGHT); out.push(A);
+				default:
+			}
+		}
+		if (ClientPrefs.switchStickNotes && !out.contains(stickBtn)) out.push(stickBtn);
+		return out;
 	}
 	#end
 
@@ -639,6 +698,7 @@ class NXControllerManager extends FlxBasic
 				if (FlxG.gamepads.getByID(id) != null) funkin.input.Controls.instance.addDefaultGamepad(id);
 			}
 		}
+		invalidateButtonCache();
 	}
 
 	/**
@@ -716,28 +776,34 @@ class NXControllerManager extends FlxBasic
 
 	static function checkTaunt(mode:Int):Bool
 	{
-		final btns:Array<NXButton> = [];
-		final binds = ClientPrefs.gamepadBinds.get(Action.NOTE_TAUNT);
-		if (binds != null)
+		final single = isSingleJoyCon();
+		if (_tauntCacheDirty || _tauntCacheSingle != single)
 		{
-			for (bid in binds)
+			_tauntButtonsCache.resize(0);
+			final binds = ClientPrefs.gamepadBinds.get(Action.NOTE_TAUNT);
+			if (binds != null)
 			{
-				if (bid == FlxGamepadInputID.NONE) continue;
-				final mapped = flxIdToNXButton(bid);
-				if (mapped != null) btns.push(mapped);
+				for (bid in binds)
+				{
+					if (bid == FlxGamepadInputID.NONE) continue;
+					final mapped = flxIdToNXButton(bid);
+					if (mapped != null) _tauntButtonsCache.push(mapped);
+				}
 			}
+			if (single)
+			{
+				_tauntButtonsCache.push(ANY_SL);
+				_tauntButtonsCache.push(ANY_SR);
+			}
+			else if (_tauntButtonsCache.length == 0)
+			{
+				_tauntButtonsCache.push(L);
+				_tauntButtonsCache.push(R);
+			}
+			_tauntCacheSingle = single;
+			_tauntCacheDirty = false;
 		}
-		if (isSingleJoyCon())
-		{
-			btns.push(ANY_SL);
-			btns.push(ANY_SR);
-		}
-		else if (btns.length == 0)
-		{
-			btns.push(L);
-			btns.push(R);
-		}
-		return checkAny(btns, mode);
+		return checkAny(_tauntButtonsCache, mode);
 	}
 	#end
 
@@ -785,58 +851,118 @@ class NXControllerManager extends FlxBasic
 		return -1;
 	}
 
-	// ---- HD Rumble Helpers ----
+	// ---- HD Rumble Helpers (offloaded to background thread to avoid main-thread HID IPC stalls) ----
+
+	#if switch
+	function startRumbleThread():Void
+	{
+		if (_rumbleRunning || _vibration == null) return;
+		_rumbleRunning = true;
+		cpp.vm.Thread.create(function()
+		{
+			var lastTime = haxe.Timer.stamp();
+			while (_rumbleRunning)
+			{
+				Sys.sleep(0.012);
+				final now = haxe.Timer.stamp();
+				var dt = now - lastTime;
+				lastTime = now;
+				if (dt > 0.1) dt = 0.1;
+
+				var hasCmd = false;
+				var both = false;
+				var joy = 0;
+				var dur = 0.0;
+				var al = 0.0;
+				var fl = 160.0;
+				var ah = 0.0;
+				var fh = 320.0;
+				final hh = _rumblePendingHandheld;
+
+				_rumbleMutex.acquire();
+				if (_rumblePending)
+				{
+					hasCmd = true;
+					both = _rumblePendingBoth;
+					joy = _rumblePendingJoy;
+					dur = _rumblePendingDur;
+					al = _rumblePendingAL;
+					fl = _rumblePendingFL;
+					ah = _rumblePendingAH;
+					fh = _rumblePendingFH;
+					_rumblePending = false;
+				}
+				_rumbleMutex.release();
+
+				final vib = _vibration;
+				if (vib == null) break;
+				@:privateAccess vib.updateMode(hh);
+				if (hasCmd)
+				{
+					_rumbleWorkerData.joycon = (joy == 0) ? FlxJoyConType.LEFT : FlxJoyConType.RIGHT;
+					_rumbleWorkerData.duration = dur;
+					_rumbleWorkerData.amplitude_low = al;
+					_rumbleWorkerData.frequency_low = fl;
+					_rumbleWorkerData.amplitude_high = ah;
+					_rumbleWorkerData.frequency_high = fh;
+					if (both) vib.vibrateBoth(_rumbleWorkerData);
+					else vib.vibrate(_rumbleWorkerData);
+				}
+				vib.update(dt);
+			}
+		});
+	}
+
+	inline function enqueueRumble(both:Bool, joy:Int, duration:Float, al:Float, fl:Float, ah:Float, fh:Float):Void
+	{
+		_rumbleMutex.acquire();
+		_rumblePending = true;
+		_rumblePendingBoth = both;
+		_rumblePendingJoy = joy;
+		_rumblePendingDur = duration;
+		_rumblePendingAL = al;
+		_rumblePendingFL = fl;
+		_rumblePendingAH = ah;
+		_rumblePendingFH = fh;
+		_rumbleMutex.release();
+	}
+	#end
 
 	public static function rumbleNoteHit(noteData:Int):Void
 	{
 		#if switch
-		if (!ClientPrefs.switchRumble || instance == null || instance._vibration == null) return;
-		final side = (noteData <= 1) ? FlxJoyConType.LEFT : FlxJoyConType.RIGHT;
-		instance._vibration.vibrate({
-			joycon: side,
-			duration: 0.035,
-			amplitude_low: 0.12,
-			frequency_low: 160.0,
-			amplitude_high: 0.20,
-			frequency_high: 320.0
-		});
+		if (!ClientPrefs.switchRumble || !ClientPrefs.switchRumbleNoteHits || instance == null || instance._vibration == null) return;
+		final now = haxe.Timer.stamp();
+		if (now - instance._lastRumbleHitTime < 0.08) return;
+		instance._lastRumbleHitTime = now;
+		final str = FlxMath.bound(ClientPrefs.switchRumbleStrength, 0.2, 1.0);
+		instance.enqueueRumble(false, (noteData <= 1) ? 0 : 1, 0.035, 0.14 * str, 160.0, 0.22 * str, 320.0);
 		#end
 	}
 
 	public static function rumbleNoteMiss():Void
 	{
 		#if switch
-		if (!ClientPrefs.switchRumble || instance == null || instance._vibration == null) return;
-		instance._vibration.vibrateBoth({
-			joycon: FlxJoyConType.LEFT,
-			duration: 0.12,
-			amplitude_low: 0.45,
-			frequency_low: 110.0,
-			amplitude_high: 0.25,
-			frequency_high: 220.0
-		});
+		if (!ClientPrefs.switchRumble || !ClientPrefs.switchRumbleMisses || instance == null || instance._vibration == null) return;
+		final str = FlxMath.bound(ClientPrefs.switchRumbleStrength, 0.2, 1.0);
+		instance.enqueueRumble(true, 0, 0.12, 0.45 * str, 110.0, 0.25 * str, 220.0);
 		#end
 	}
 
 	public static function rumbleImpact(strength:Float = 0.65, duration:Float = 0.2):Void
 	{
 		#if switch
-		if (!ClientPrefs.switchRumble || instance == null || instance._vibration == null) return;
-		final amp = FlxMath.bound(strength, 0.05, 1.0);
-		instance._vibration.vibrateBoth({
-			joycon: FlxJoyConType.LEFT,
-			duration: duration,
-			amplitude_low: amp,
-			frequency_low: 120.0,
-			amplitude_high: amp * 0.6,
-			frequency_high: 280.0
-		});
+		if (!ClientPrefs.switchRumble || !ClientPrefs.switchRumbleMisses || instance == null || instance._vibration == null) return;
+		final str = FlxMath.bound(ClientPrefs.switchRumbleStrength, 0.2, 1.0);
+		final amp = FlxMath.bound(strength * str, 0.05, 1.0);
+		instance.enqueueRumble(true, 0, duration, amp, 120.0, amp * 0.6, 280.0);
 		#end
 	}
 
 	override public function destroy():Void
 	{
 		#if switch
+		_rumbleRunning = false;
 		if (_vibration != null)
 		{
 			_vibration.destroy();

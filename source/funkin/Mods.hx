@@ -254,6 +254,9 @@ class Mods
 	public static function updateModList(top:String = '')
 	{
 		#if MODS_ALLOWED
+		#if switch
+		FunkinAssets.refreshSdModIndex();
+		#end
 		ensureModsListExists();
 		
 		disabled.resize(0);

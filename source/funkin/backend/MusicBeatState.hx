@@ -174,6 +174,8 @@ class MusicBeatState extends FlxUIState
 	}
 	
 	var _updatedMods:Bool = false;
+	var _updateArgs:Array<Dynamic> = [0.0];
+	static var _modsBootLoaded:Bool = false;
 	
 	public function updateMods(hard:Bool = false):Void
 	{
@@ -182,6 +184,10 @@ class MusicBeatState extends FlxUIState
 		_updatedMods = true;
 		
 		#if MODS_ALLOWED
+		#if switch
+		if (!hard && _modsBootLoaded) return;
+		_modsBootLoaded = true;
+		#end
 		Mods.updateModList();
 		Mods.pushGlobalMods();
 		#end
@@ -230,9 +236,9 @@ class MusicBeatState extends FlxUIState
 			updateSection(true);
 		}
 		
-		final scriptArgs = [elapsed];
-		scriptGroup.call('onUpdate', scriptArgs);
-		PluginsManager.callOnScripts('onUpdate', scriptArgs);
+		_updateArgs[0] = elapsed;
+		scriptGroup.call('onUpdate', _updateArgs);
+		PluginsManager.callOnScripts('onUpdate', _updateArgs);
 		super.update(elapsed);
 	}
 	

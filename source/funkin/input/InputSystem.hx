@@ -54,6 +54,9 @@ class InputSystem implements flixel.util.IFlxDestroyable extends EventDispatcher
 	 */
 	public var controls:funkin.input.Controls;
 	public var localVersus:Bool = false;
+	#if switch
+	static var _nxEventDevices:Array<Device> = [Gamepad(0), Gamepad(1)];
+	#end
 	
 	// the actions themselves
 	public var pressedActions:Array<FlxActionDigital> = [];
@@ -194,26 +197,27 @@ class InputSystem implements flixel.util.IFlxDestroyable extends EventDispatcher
 				final btns = funkin.nx.NXControllerManager.getNoteButtons(noteData, player);
 				var firedPress = false;
 				var firedRelease = false;
+				final dev = _nxEventDevices[player];
 				for (btn in btns)
 				{
 					if (!firedPress && funkin.nx.NXControllerManager.justPressedForPlayer(player, btn))
 					{
 						firedPress = true;
-						dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, Gamepad(player), cast btn, now));
+						dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, dev, cast btn, now));
 					}
 					if (!firedRelease && funkin.nx.NXControllerManager.justReleasedForPlayer(player, btn))
 					{
 						firedRelease = true;
-						dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, Gamepad(player), cast btn, now));
+						dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, dev, cast btn, now));
 					}
 				}
 				if (player == 0 && !firedPress && funkin.nx.NXControllerManager.touchLaneJustPressed[noteData])
 				{
-					dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, Gamepad(0), 100 + noteData, now));
+					dispatchEvent(new InputEvent(InputEvent.INPUT_PRESSED, false, true, noteData, dev, 100 + noteData, now));
 				}
 				if (player == 0 && !firedRelease && funkin.nx.NXControllerManager.touchLaneJustReleased[noteData])
 				{
-					dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, Gamepad(0), 100 + noteData, now));
+					dispatchEvent(new InputEvent(InputEvent.INPUT_RELEASED, false, true, noteData, dev, 100 + noteData, now));
 				}
 			}
 		}

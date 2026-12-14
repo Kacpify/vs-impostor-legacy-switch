@@ -265,12 +265,19 @@ class StoryMenuState extends AmongUIState
 		PlayState.storyMeta.misses = 0;
 		PlayState.storyMeta.score = 0;
 		
+		#if switch
+		if (ClientPrefs.switchCpuBoost) funkin.nx.SwitchSystem.setCpuBoost(true);
+		#end
 		PlayState.SONG = Chart.fromSong(PlayState.storyMeta.playlist[0], PlayState.storyMeta.difficulty);
+		#if switch
+		if (ClientPrefs.switchCpuBoost) funkin.nx.SwitchSystem.setCpuBoost(false);
+		#end
 		
 		FlxG.switchState(PlayState.new);
 	}
 	
 	var wasPressingCruiser:Bool = false;
+	var _lastDisplayedScore:Int = -1;
 	
 	public override function update(elapsed:Float):Void
 	{
@@ -306,7 +313,12 @@ class StoryMenuState extends AmongUIState
 		lerpScore = FlxMath.lerp(lerpScore, intendedScore, Math.min(elapsed * 30, 1));
 		if (Math.abs(intendedScore - lerpScore) < 10) lerpScore = intendedScore;
 		
-		if (weekScore.visible) weekScore.text = ('${highscore_string}: ' + FlxStringUtil.formatMoney(Math.round(lerpScore), false));
+		final dispScore = Math.round(lerpScore);
+		if (weekScore.visible && dispScore != _lastDisplayedScore)
+		{
+			_lastDisplayedScore = dispScore;
+			weekScore.text = ('${highscore_string}: ' + FlxStringUtil.formatMoney(dispScore, false));
+		}
 		
 		super.update(elapsed);
 	}

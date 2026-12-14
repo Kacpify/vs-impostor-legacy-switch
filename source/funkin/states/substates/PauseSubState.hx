@@ -21,6 +21,7 @@ class PauseSubState extends funkin.backend.MusicBeatSubstate
 	var options:Array<String> = ['resumesong', 'restartsong', 'options', 'backtomenu'];
 	
 	var pauseBG:FlxSprite;
+	var portraitTween:FlxTween;
 	var optionText:Array<FlxText> = [];
 	
 	var curSelect:Int = 0;
@@ -75,7 +76,7 @@ class PauseSubState extends funkin.backend.MusicBeatSubstate
 		portrait.x = FlxG.width;
 		pauseGroup.add(portrait);
 		
-		FlxTween.tween(portrait, {x: 304.65}, 0.3, {ease: FlxEase.circOut});
+		portraitTween = FlxTween.tween(portrait, {x: 304.65}, 0.3, {ease: FlxEase.circOut});
 		
 		var pad:Int = 15;
 		
@@ -229,7 +230,18 @@ class PauseSubState extends funkin.backend.MusicBeatSubstate
 	
 	override function destroy()
 	{
-		if (pauseMusic != null) pauseMusic.destroy();
+		if (portraitTween != null)
+		{
+			portraitTween.cancel();
+			portraitTween = null;
+		}
+		if (pauseMusic != null)
+		{
+			pauseMusic.stop();
+			FlxG.sound.list.remove(pauseMusic, true);
+			pauseMusic.destroy();
+			pauseMusic = null;
+		}
 		super.destroy();
 	}
 	

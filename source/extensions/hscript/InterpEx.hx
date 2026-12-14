@@ -56,12 +56,32 @@ class InterpEx extends crowplexus.hscript.Interp
 	}
 	
 	public var parentFields:Array<String> = [];
+	var _parentFieldSet:Map<String, Bool> = [];
+	var _parentReadSet:Map<String, Bool> = [];
+	var _parentWriteSet:Map<String, Bool> = [];
 	public var parent(default, set):Dynamic;
 	
 	function set_parent(value:Dynamic)
 	{
 		parent = value;
+		_parentFieldSet.clear();
+		_parentReadSet.clear();
+		_parentWriteSet.clear();
 		parentFields = value != null ? Type.getInstanceFields(Type.getClass(value)) : [];
+		for (f in parentFields)
+		{
+			_parentFieldSet.set(f, true);
+			_parentReadSet.set(f, true);
+			_parentWriteSet.set(f, true);
+			if (StringTools.startsWith(f, 'get_'))
+			{
+				_parentReadSet.set(f.substr(4), true);
+			}
+			else if (StringTools.startsWith(f, 'set_'))
+			{
+				_parentWriteSet.set(f.substr(4), true);
+			}
+		}
 		return parent;
 	}
 	
@@ -89,7 +109,7 @@ class InterpEx extends crowplexus.hscript.Interp
 					{
 						setVar(id, a);
 					}
-					else if (parentFields?.contains(id))
+					else if (_parentFieldSet.exists(id))
 					{
 						Reflect.setProperty(parent, id, a);
 					}
@@ -124,7 +144,7 @@ class InterpEx extends crowplexus.hscript.Interp
 				
 		if (imports.exists(id)) return imports.get(id);
 		
-		if (parentFields.contains(id) || parentFields.contains('get_$id')) return Reflect.getProperty(parent, id);
+		if (_parentReadSet.exists(id)) return Reflect.getProperty(parent, id);
 		
 		if (sharedFields?.exists(id)) return sharedFields.get(id);
 		
@@ -143,7 +163,7 @@ class InterpEx extends crowplexus.hscript.Interp
 				v = fop(expr(e1), expr(e2));
 				if (l == null)
 				{
-					if (parentFields.contains(id) || parentFields.contains('set_$id'))
+					if (_parentWriteSet.exists(id))
 					{
 						Reflect.setProperty(parent, id, v);
 					}
@@ -195,7 +215,7 @@ class InterpEx extends crowplexus.hscript.Interp
 				var l = locals.get(id);
 				if (l == null)
 				{
-					if (!variables.exists(id) && (parentFields.contains(id) || parentFields.contains('set_$id')))
+					if (!variables.exists(id) && _parentWriteSet.exists(id))
 					{
 						Reflect.setProperty(parent, id, v);
 					}

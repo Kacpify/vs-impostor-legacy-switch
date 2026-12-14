@@ -128,7 +128,12 @@ class SwitchSystem
 	public static inline function isRunningAsApplet():Bool
 	{
 		#if switch
-		return FlxSwitch.isRunningAsApplet;
+		var isLimitedApplet:Bool = false;
+		untyped __cpp__('
+			AppletType at = appletGetAppletType();
+			{0} = (at == AppletType_LibraryApplet || at == AppletType_OverlayApplet);
+		', isLimitedApplet);
+		return isLimitedApplet;
 		#else
 		return false;
 		#end

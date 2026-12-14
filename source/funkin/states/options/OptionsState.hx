@@ -63,8 +63,8 @@ class OptionsState extends MusicBeatState
 	
 	// left panel button layout
 	var buttonBaseX:Float = 95;
-	var buttonBaseY:Float = 112;
-	var buttonSpacing:Float = 65;
+	var buttonBaseY:Float = #if switch 102 #else 112 #end;
+	var buttonSpacing:Float = #if switch 57 #else 65 #end;
 	
 	var bottomControls:AmongControls;
 	

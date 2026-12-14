@@ -27,10 +27,17 @@ class RimLight extends FlxBasic
 		uvUpdate();
 	}
 	
+	var _boundsArr:Array<Float> = [0.0, 0.0, 1.0, 1.0];
+
 	public function uvUpdate():Void
 	{
-		if (refSprite.frame == null) return;
-		shader.bounds.value = [refSprite.frame.uv.left, refSprite.frame.uv.top, refSprite.frame.uv.right, refSprite.frame.uv.bottom];
+		if (refSprite == null || refSprite.frame == null || refSprite.shader != shader) return;
+		final uv = refSprite.frame.uv;
+		_boundsArr[0] = uv.left;
+		_boundsArr[1] = uv.top;
+		_boundsArr[2] = uv.right;
+		_boundsArr[3] = uv.bottom;
+		shader.bounds.value = _boundsArr;
 	}
 	
 	function set_angle(v:Float):Float

@@ -184,6 +184,13 @@ class ExtraDropShadowShader extends flixel.system.FlxAssets.FlxShader
 		
 		float antialias(vec2 coord, float thresh, float roughness) { // form the fnf shader
 			if (aaStages == 0. || !aa) return cutoff(texture2D(bitmap, coord), thresh, roughness);
+			if (switchLite) {
+				vec2 px = 0.5 / openfl_TextureSize;
+				float intensity = cutoff(texture2D(bitmap, coord), thresh, roughness);
+				intensity += cutoff(texture2D(bitmap, coord + vec2(px.x, px.y)), thresh, roughness);
+				intensity += cutoff(texture2D(bitmap, coord - vec2(px.x, px.y)), thresh, roughness);
+				return intensity * 0.3333333;
+			}
 			
 			const int MAX_AA = 4;
 
@@ -337,7 +344,7 @@ class ExtraDropShadowShader extends flixel.system.FlxAssets.FlxShader
 	inline function set_antialiasing(v:Bool):Bool return aa.value[0] = v;
 	
 	inline function get_antialiasStages():Float return aaStages.value[0];
-	inline function set_antialiasStages(v:Float):Float return aaStages.value[0] = FlxMath.bound(v, 0, #if switch 2 #else 4 #end);
+	inline function set_antialiasStages(v:Float):Float return aaStages.value[0] = FlxMath.bound(v, 0, #if switch 1 #else 4 #end);
 	
 	inline function get_roughness():Float return uRoughness.value[0];
 	inline function set_roughness(v:Float):Float return uRoughness.value[0] = v;

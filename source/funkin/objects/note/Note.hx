@@ -275,6 +275,7 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 				
 			default:
 				if (!inEditor) noteScript = PlayState.instance.noteTypeScripts.getScript(value);
+				if (noteScript != null) _hasCustomScriptReload = true;
 		}
 		
 		if (hitCausesMiss) canMiss = true;
@@ -330,14 +331,37 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 	
 	inline function get_tail():Array<Note> return tailState.tail;
 	
+	var _loadedBaseScaleX:Float = 1;
+	var _loadedBaseScaleY:Float = 1;
+	var _hasCustomScriptReload:Bool = false;
+
 	inline function _resetTexture():Void
 	{
 		if (ClientPrefs.quants && canQuant) quant = (prevNote?.quant ?? NoteUtil.getQuant(Conductor.getBeat(strumTime)));
 		
-		rgbGraphics = NoteUtil.getCurColors(noteData, quant, player);
-		rgbEnabled = (NoteUtil.getSkinFromID(player)?.inEngineColoring ?? false);
+		final curSkin = NoteUtil.getSkinFromID(player);
+		final newCols = NoteUtil.getCurColors(noteData, quant, player);
+		if (rgbGraphics != null && newCols != null) rgbGraphics.copyFrom(newCols);
+		else rgbGraphics = newCols;
+		rgbEnabled = (curSkin?.inEngineColoring ?? false);
 		
-		prefix = suffix = texture = '';
+		final targetTex:String = curSkin?.noteTexture ?? '';
+		if (_hasCustomScriptReload || noteScript != null || prefix != '' || suffix != '' || frames == null || texture != targetTex || skin != curSkin)
+		{
+			_hasCustomScriptReload = false;
+			prefix = '';
+			suffix = '';
+			skin = curSkin;
+			reloadNote('', targetTex, '');
+			@:bypassAccessor texture = targetTex;
+		}
+		else
+		{
+			skin = curSkin;
+			isQuant = ClientPrefs.quants && (skin?.quantsEnabled ?? true) && canQuant;
+			antialiasing = skin?.antialiasing ?? true;
+			scale.set(_loadedBaseScaleX, _loadedBaseScaleY);
+		}
 		
 		playAnim(getDefaultAnim(), true);
 		updateHitbox();
@@ -413,8 +437,9 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 	public inline function getDefaultAnim():String
 	{
 		var anim:String = (isSustainNote ? (isSustainEnd ? 'holdend' : 'hold') : 'scroll');
+		final dir:Int = (skin != null && skin.noteAnims != null && skin.noteAnims.length > 0) ? (noteData % skin.noteAnims.length) : noteData;
 		
-		return (animation.exists('$anim$noteData') ? '$anim$noteData' : anim);
+		return (animation.exists('$anim$dir') ? '$anim$dir' : anim);
 	}
 	
 	public function reloadNote(?_prefix:String = '', ?_texture:String = '', ?_suffix:String = '')
@@ -428,7 +453,11 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 		if (_prefix.length > 0) this.prefix = _prefix;
 		if (_suffix.length > 0) this.suffix = _suffix;
 		
-		if (noteScript != null) if (noteScript.executeFunc("onReloadNote", [this, _prefix, _texture, _suffix], this) == ScriptConstants.STOP_FUNC) return;
+		if (noteScript != null)
+		{
+			_hasCustomScriptReload = true;
+			if (noteScript.executeFunc("onReloadNote", [this, _prefix, _texture, _suffix], this) == ScriptConstants.STOP_FUNC) return;
+		}
 		
 		skin ??= NoteUtil.getSkinFromID(player);
 		
@@ -492,8 +521,18 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 	function _loadNoteAnims()
 	{
 		final noteAnims = skin.noteAnims;
-		final directionAnims = noteAnims[noteData % noteAnims.length];
+		for (dir in 0...noteAnims.length)
+		{
+			final dirAnims = noteAnims[dir];
+			for (anim in dirAnims)
+			{
+				final dirName = '${anim.anim}$dir';
+				addAnimByPrefix(dirName, '${anim.xmlName}0', anim.fps, true);
+				addOffset(dirName, anim.offsets[0], anim.offsets[1]);
+			}
+		}
 		
+		final directionAnims = noteAnims[noteData % noteAnims.length];
 		for (anim in directionAnims)
 		{
 			addAnimByPrefix(anim.anim, '${anim.xmlName}0', anim.fps, true);
@@ -502,6 +541,8 @@ class Note extends RGBSprite implements funkin.game.modchart.IModNote
 		
 		setGraphicSize(Std.int(width * skin.noteScale));
 		
+		_loadedBaseScaleX = scale.x;
+		_loadedBaseScaleY = scale.y;
 		baseScale.copyFrom(scale);
 	}
 	

@@ -1,13 +1,1 @@
-{
-	"type": "playerSkin",
-	"price": 170,
-	
-	"title": "JADSPOSTOR",
-	"hint": "LIME GREEN WHAT???",
-	"description": "JADS.",
-	
-	"node": {
-		"direction": "east",
-		"parent": "tuesdayplayable"
-	}
-}
+{"type":"playerSkin","price":170,"title":"JADSPOSTOR","hint":"LIME GREEN WHAT???","description":"JADS.","node":{"direction":"east","parent":"tuesdayplayable"}}

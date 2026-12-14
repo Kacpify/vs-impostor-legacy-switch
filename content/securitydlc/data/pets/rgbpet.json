@@ -1,9 +1,1 @@
-{
-	"flags": {
-		"rgb": true,
-		"variants": {
-			"running": "rgbpetrun",
-			"falling": "rgbpetfall"
-		}
-	}
-}
+{"flags":{"rgb":true,"variants":{"running":"rgbpetrun","falling":"rgbpetfall"}}}

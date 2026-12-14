@@ -142,7 +142,7 @@ class MainMenuState extends MusicBeatState
 		
 		final rtl:Bool = Lang.hasSpecial('rightToLeft');
 		
-		var versionShit = new FlxText(rtl ? 12 : 0, FlxG.width - 24, 0, 'VS Impostor Legacy ${Main.LEGACY_VERSION}', 16);
+		var versionShit = new FlxText(rtl ? 12 : 12, FlxG.height - 26, 0, 'VS Impostor Legacy ${Main.LEGACY_VERSION}', 16);
 		#if debug
 		versionShit.text += ' (${GitMacro.getGitCommitHash()})';
 		#end
@@ -223,28 +223,40 @@ class MainMenuState extends MusicBeatState
 			panelIntroItems.push(lbl);
 		}
 		
-		for (i in 0...SMALL_LABEL_KEYS.length)
+		final smallCount = SMALL_LABEL_KEYS.length;
+		final smallPad:Float = 24;
+		final smallGap:Float = 8;
+		final smallSlotW:Float = (backpanel.width - smallPad * 2 - smallGap * (smallCount - 1)) / smallCount;
+		for (i in 0...smallCount)
 		{
 			var btn = new FlxSprite(0, buttonY);
 			btn.frames = Paths.getSparrowAtlas('${ext}new buttons and stuff');
 			btn.animation.addByPrefix('idle', 'Small Button instance 1', 24, false);
 			btn.animation.play('idle');
 			btn.animation.pause();
-			btn.scale.set(r, r);
-			btn.updateHitbox();
-			btn.x = SMALL_LABEL_KEYS.length == 2
-				? Math.round(i == 0 ? backpanel.x + 28 : backpanel.x + backpanel.width - btn.width - 28)
-				: Math.round(backpanel.x + backpanel.width * ((i + 1) / (SMALL_LABEL_KEYS.length + 1)) - btn.width * 0.5);
+			if (smallCount == 2)
+			{
+				btn.scale.set(r, r);
+				btn.updateHitbox();
+				btn.x = Math.round(i == 0 ? backpanel.x + 28 : backpanel.x + backpanel.width - btn.width - 28);
+			}
+			else
+			{
+				btn.scale.set(smallSlotW / btn.frameWidth, r);
+				btn.updateHitbox();
+				btn.x = Math.round(backpanel.x + smallPad + i * (smallSlotW + smallGap));
+			}
 			add(btn);
 			menuButtons.push(btn);
 			panelIntroItems.push(btn);
 			
-			var lbl = new FlxText(btn.x + 16, 0, btn.width - 32, Lang.str(SMALL_LABEL_KEYS[i]), 22);
-			lbl.setFormat(Paths.font('vcr.ttf'), 18, 0xFF0F332F, RIGHT);
+			final fallbackLbl = SMALL_LABEL_KEYS[i] == 'versus' ? 'VERSUS' : SMALL_LABEL_KEYS[i];
+			var lbl = new FlxText(btn.x + 12, 0, btn.width - 24, Lang.str(SMALL_LABEL_KEYS[i], fallbackLbl), 20);
+			lbl.setFormat(Paths.font('vcr.ttf'), smallCount > 2 ? 16 : 18, 0xFF0F332F, RIGHT);
 			lbl.y = Math.round(btn.y + (btn.height - lbl.height) * 0.5 + 3);
 			add(lbl);
 			menuLabels.push(lbl);
-			menuLabelBaseSizes.push(18);
+			menuLabelBaseSizes.push(smallCount > 2 ? 16 : 18);
 			menuLabelYOffsets.push(3);
 			panelIntroItems.push(lbl);
 		}
@@ -272,12 +284,18 @@ class MainMenuState extends MusicBeatState
 			var icon = new FunkinSprite().loadAtlas('${ext}new buttons and stuff');
 			icon.animation.addByPrefix('idle', ICON_PREFIXES[i], 24, false);
 			icon.animation.play('idle');
-			icon.scale.set(r, r);
+			var iconScale = r;
+			if (i >= BIG_LABEL_KEYS.length && icon.frameHeight > 0)
+			{
+				final maxIconH = btn.height - 12;
+				if (icon.frameHeight * iconScale > maxIconH) iconScale = maxIconH / icon.frameHeight;
+			}
+			icon.scale.set(iconScale, iconScale);
 			icon.updateHitbox();
-			icon.x = btn.x + 10;
-			icon.y = btn.y + (btn.height - icon.height) * 0.5;
-			icon.origin.x = (btn.width * .5 - 10);
-			icon.offset.x = (icon.origin.x * (1 - r));
+			icon.x = Math.round(btn.x + 8);
+			icon.y = Math.round(btn.y + (btn.height - icon.height) * 0.5);
+			icon.origin.x = (btn.width * .5 - 8);
+			icon.offset.x = (icon.origin.x * (1 - iconScale));
 			add(icon);
 			menuIcons.push(icon);
 			menuIconOrigX.push(icon.x);
@@ -387,6 +405,16 @@ class MainMenuState extends MusicBeatState
 		
 		FlxG.sound.play(Paths.sound('confirmMenu'));
 		
+		#if switch
+		FlxTween.tween(starFG, {y: starFG.y + 900}, 0.35, {ease: FlxEase.sineIn, startDelay: .08});
+		FlxTween.tween(starBG, {y: starBG.y + 700}, 0.35, {ease: FlxEase.sineIn, startDelay: .08});
+		FlxTween.tween(redMenu, {y: redMenu.y + 750}, 0.3, {ease: FlxEase.quadInOut, startDelay: .05});
+		FlxTween.tween(greenMenu, {y: greenMenu.y + 750}, 0.3, {ease: FlxEase.quadInOut, startDelay: .05});
+		FlxTween.tween(logo, {y: logo.y + 1000}, 0.3, {ease: FlxEase.quadInOut, startDelay: .05});
+		for (item in panelIntroItems)
+			FlxTween.tween(item, {y: item.y + 1000}, 0.3, {ease: FlxEase.quadInOut, startDelay: .05});
+		FlxTimer.wait(0.22, switchToSelection);
+		#else
 		FlxTween.tween(starFG, {y: starFG.y + 2000}, 1.8, {ease: FlxEase.sineIn, startDelay: .6});
 		FlxTween.tween(starBG, {y: starBG.y + 1500}, 1.8, {ease: FlxEase.sineIn, startDelay: .6});
 		FlxTween.tween(redMenu, {y: redMenu.y + 750}, 1.2, {ease: FlxEase.quadInOut, startDelay: .6});
@@ -395,6 +423,7 @@ class MainMenuState extends MusicBeatState
 		for (item in panelIntroItems)
 			FlxTween.tween(item, {y: item.y + 1000}, 1.2, {ease: FlxEase.quadInOut, startDelay: .6});
 		FlxTimer.wait(1, switchToSelection);
+		#end
 	}
 	
 	function switchToSelection()
@@ -414,7 +443,8 @@ class MainMenuState extends MusicBeatState
 			#if switch
 			case 5:
 				FreeplayState.localVersusMode = true;
-				FlxG.switchState(new FreeplayState());
+				PlayState.localVersusMode = true;
+				FlxG.switchState(new LocalVersusLobbyState());
 			#end
 		}
 	}
@@ -436,7 +466,7 @@ class MainMenuState extends MusicBeatState
 		if (FlxG.mouse.justMoved) mouseMode = true;
 		
 		#if switch
-		if (!lockMovement && !introActive && funkin.nx.NXControllerManager.touchJustPressed)
+		if (!lockMovement && !introActive && ClientPrefs.switchTouchMenus && funkin.nx.NXControllerManager.touchJustPressed)
 		{
 			for (i in 0...menuButtons.length)
 			{

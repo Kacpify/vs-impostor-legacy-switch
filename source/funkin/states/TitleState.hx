@@ -44,14 +44,23 @@ class TitleState extends MusicBeatState
 	var logo:Null<FlxSprite> = null;
 	var titleText:Null<FlxSprite> = null;
 	
+	static var _didInitialInit:Bool = false;
+
 	public static function init():Void
 	{
 		FunkinAssets.cache.clearStoredMemory();
+		#if switch
+		if (_didInitialInit) FunkinAssets.cache.clearUnusedMemory();
+		_didInitialInit = true;
+		#else
 		FunkinAssets.cache.clearUnusedMemory();
+		#end
 		
+		#if !switch
 		// for some reason the plugin scripts dont run sometimes when first loaded. oh well
 		funkin.scripting.PluginsManager.prepareSignals();
 		funkin.scripting.PluginsManager.populate();
+		#end
 	}
 	
 	override public function create():Void
@@ -86,9 +95,9 @@ class TitleState extends MusicBeatState
 		
 		super.create();
 		
-		#if ASSET_REDIRECT
+		#if (ASSET_REDIRECT || switch)
 		if (Paths.fileExists('images/cursor.png'))
-			FlxG.mouse.load(openfl.display.BitmapData.fromFile(Paths.getPath('images/cursor.png')));
+			FlxG.mouse.load(FunkinAssets.getBitmapData(Paths.getPath('images/cursor.png')));
 		#else
 		FlxG.mouse.load('assets/images/cursor.png');
 		#end
@@ -98,7 +107,7 @@ class TitleState extends MusicBeatState
 		FlxG.mouse.visible = true;
 		#if switch
 		skipIntro();
-		FlxTimer.wait(0.75, () -> {
+		FlxTimer.wait(0.1, () -> {
 			if (FlxG.state != this || transitioning) return;
 			transitioning = true;
 			MainMenuState.fromTitle = true;

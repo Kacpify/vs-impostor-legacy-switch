@@ -15,23 +15,14 @@ enum abstract VsyncMode(String) from String to String
 	var ADAPTIVE = 'Adaptive';
 	
 	@:to
-	public function toLimeVsyncMode():#if switch lime.app.VSyncMode #else lime.ui.WindowVSyncMode #end
+	public function toLimeVsyncMode():lime.app.VSyncMode
 	{
-		#if switch
 		return switch (this)
 		{
 			default: lime.app.VSyncMode.Off;
 			case ON: lime.app.VSyncMode.On;
 			case ADAPTIVE: lime.app.VSyncMode.Adaptive;
 		}
-		#else
-		return switch (this)
-		{
-			default: lime.ui.WindowVSyncMode.OFF;
-			case ON: lime.ui.WindowVSyncMode.ON;
-			case ADAPTIVE: lime.ui.WindowVSyncMode.ADAPTIVE;
-		}
-		#end
 	}
 	
 	@:from
@@ -113,11 +104,23 @@ class ClientPrefs
 	
 	// Nintendo Switch specific settings --------------------------------------------------//
 	@saveVar public static var switchRumble:Bool = true;
+	@saveVar public static var switchRumbleStrength:Float = 0.7;
+	@saveVar public static var switchRumbleNoteHits:Bool = false;
+	@saveVar public static var switchRumbleMisses:Bool = true;
 	@saveVar public static var switchTouchControls:Bool = true;
+	@saveVar public static var switchTouchMenus:Bool = true;
 	@saveVar public static var switchControlPreset:String = 'Split Classic';
+	@saveVar public static var switchStickDeadzone:Float = 0.18;
+	@saveVar public static var switchStickNotes:Bool = false;
 	@saveVar public static var switchCpuBoost:Bool = true;
-	@saveVar public static var switchPerfOverlay:Bool = true;
+	@saveVar public static var switchPerfOverlay:Bool = false;
+	@saveVar public static var switchOverlayCompact:Bool = false;
+	@saveVar public static var switchShowBattery:Bool = false;
 	@saveVar public static var switchSkipSong:Bool = false;
+	@saveVar public static var switchHudThrottle:String = 'Balanced';
+	@saveVar public static var switchSpawnWindow:String = 'Balanced';
+	@saveVar public static var switchAudioSync:String = 'Balanced';
+	@saveVar public static var switchAutoHandheldLowQ:Bool = false;
 	@saveVar public static var switchOverlayX:Float = 10;
 	@saveVar public static var switchOverlayY:Float = 10;
 	
@@ -369,7 +372,7 @@ class ClientPrefs
 	 */
 	public static var volumeUpKeys:Array<FlxKey> = [FlxKey.NUMPADPLUS, FlxKey.PLUS];
 	
-	public static final maxBackups:Int = 10;
+	public static final maxBackups:Int = #if switch 1 #else 10 #end;
 
 	private static function saveFileName():String
 	{
@@ -623,6 +626,9 @@ class ClientPrefs
 		FlxG.sound.muteKeys = ClientPrefs.muteKeys;
 		FlxG.sound.volumeDownKeys = ClientPrefs.volumeDownKeys;
 		FlxG.sound.volumeUpKeys = ClientPrefs.volumeUpKeys;
+		#if switch
+		funkin.nx.NXControllerManager.invalidateButtonCache();
+		#end
 	}
 	
 	public static function changeFps(fps:Int = 60)
@@ -644,11 +650,7 @@ class ClientPrefs
 	public static function updateVsyncMode()
 	{
 		#if !switch
-		#if switch
 		FlxG.stage.window.vsyncMode = ClientPrefs.vsyncMode;
-		#else
-		FlxG.stage.window.setVSyncMode(ClientPrefs.vsyncMode);
-		#end
 		#end
 	}
 	

@@ -185,7 +185,7 @@ class Character extends Bopper implements IFlags
 		
 		loadFile(CharacterParser.fetchInfo(curCharacter = name));
 		
-		genGhosts(PlayState.SONG?.keys ?? 0);
+		if (ghostsEnabled) genGhosts(PlayState.SONG?.keys ?? 0);
 		
 		return this;
 	}
@@ -333,7 +333,15 @@ class Character extends Bopper implements IFlags
 			holdTimer = 0;
 		}
 		
-		if (isAnimFinished() && hasAnim(getAnimName() + '-loop')) playAnim(getAnimName() + '-loop');
+		if (isAnimFinished())
+		{
+			final animName = getAnimName();
+			if (animName.length > 0 && !animName.endsWith('-loop'))
+			{
+				final loopName = animName + '-loop';
+				if (hasAnim(loopName)) playAnim(loopName);
+			}
+		}
 		
 		if (ghostsEnabled)
 		{
@@ -393,15 +401,19 @@ class Character extends Bopper implements IFlags
 	
 	public function getSingDisplacement():FlxPoint
 	{
-		return switch (getAnimName().substr(4).split('-')[0].toLowerCase())
+		final name = getAnimName();
+		if (name.length < 6) return FlxPoint.weak();
+		final c = name.charCodeAt(4);
+		// Fast case-insensitive prefix check for singUP / singDOWN / singLEFT / singRIGHT (zero string allocations).
+		return switch (c)
 		{
-			case 'up':
+			case 'U'.code | 'u'.code:
 				FlxPoint.weak(0, -camDisplacement);
-			case 'down':
+			case 'D'.code | 'd'.code:
 				FlxPoint.weak(0, camDisplacement);
-			case 'left':
+			case 'L'.code | 'l'.code:
 				FlxPoint.weak(-camDisplacement, 0);
-			case 'right':
+			case 'R'.code | 'r'.code:
 				FlxPoint.weak(camDisplacement, 0);
 			default:
 				FlxPoint.weak();

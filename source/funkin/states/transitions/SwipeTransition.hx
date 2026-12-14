@@ -31,17 +31,30 @@ class SwipeTransition extends BaseTransitionState
 		super.update(elapsed);
 	}
 	
+	static var _cachedGradIn:Null<flixel.graphics.FlxGraphic> = null;
+	static var _cachedGradOut:Null<flixel.graphics.FlxGraphic> = null;
+
 	override function create()
 	{
 		camera = CameraUtil.lastCamera;
 		
-		final duration:Float = status == OUT ? 0.6 : 0.48;
+		final duration:Float = #if switch (status == OUT ? 0.18 : 0.14) #else (status == OUT ? 0.6 : 0.48) #end;
 		final angle:Int = status == OUT ? 270 : 90;
 		
 		final yStart:Float = -camera.viewHeight;
 		final yEnd:Float = camera.viewHeight;
 		
-		gradient = FlxGradient.createGradientFlxSprite(1, Math.round(camera.viewHeight), [FlxColor.BLACK, FlxColor.TRANSPARENT], 1, angle);
+		final gradH:Int = Math.round(camera.viewHeight);
+		var cachedGrad = status == OUT ? _cachedGradOut : _cachedGradIn;
+		if (cachedGrad == null || cachedGrad.height != gradH || cachedGrad.bitmap == null)
+		{
+			final bmp = FlxGradient.createGradientBitmapData(1, gradH, [FlxColor.BLACK, FlxColor.TRANSPARENT], 1, angle);
+			cachedGrad = flixel.graphics.FlxGraphic.fromBitmapData(bmp, false, 'swipe_grad_${angle}_$gradH');
+			cachedGrad.persist = true;
+			cachedGrad.destroyOnNoUse = false;
+			if (status == OUT) _cachedGradOut = cachedGrad else _cachedGradIn = cachedGrad;
+		}
+		gradient = new FlxSprite().loadGraphic(cachedGrad);
 		gradient.scale.x = camera.viewWidth + 5;
 		gradient.scrollFactor.set();
 		gradient.screenCenter(X);

@@ -1,19 +1,18 @@
-﻿# VS IMPOSTOR: LEGACY — Nintendo Switch Port
+# VS IMPOSTOR: LEGACY — Nintendo Switch Port
 
 ![VS IMPOSTOR: LEGACY promo artwork](https://files.gamebanana.com/img/ss/mods/69ecfeb268eec.jpg)
 
-An unofficial Nintendo Switch homebrew port of **VS IMPOSTOR: LEGACY**, based on the public project by [MotorFrogLLC and the VS Impostor team](https://github.com/MotorFrogLLC/impostorLegacyPublic). This repository contains the complete game source and bundled content, plus community Switch support and changes by **Kacpify**. It is not an official release.
+An unofficial Nintendo Switch homebrew port of **VS IMPOSTOR: LEGACY**, based on the public project by [MotorFrogLLC and the VS Impostor team](https://github.com/MotorFrogLLC/impostorLegacyPublic). This repository contains the game source and bundled content, plus community Switch support and optimizations by **Kacpify**. It is not an official release.
 
 ![NightmareVision engine artwork](assets/legacy/images/branding/UpdogBlack.png)
 
 ## What’s here
 
-- Nintendo Switch homebrew build targeting a 1280 × 720 display.
-- Story Mode, Freeplay, cutscenes, and local two-player VS Mode.
-- Switch controller and touchscreen support, with Switch-specific settings.
-- Optional performance overlay with frame graph and 1% low display.
-- Debug **Skip Song** control, disabled by default. Enable **Skip Song (Debug)** in Switch settings; press **ZL + ZR + X** to skip, including during cutscenes.
-- Re-encoded music and videos included in the game data.
+- Nintendo Switch homebrew build targeting 1280 × 720 at 60 FPS, packed into a single ~308 MiB `.nro` (Security DLC included).
+- Works on real Switch hardware (Atmosphère / Homebrew Menu via Title Takeover) as well as Switch emulators like Ryujinx, Eden, and Sudachi.
+- Story Mode, Freeplay, cutscenes, and a rewritten local **VS Mode** with a proper lobby, 2P Human or VS CPU toggle, Highest Score / Highest Accuracy win rules, P2/CPU on the left & P1 on the right, live split score HUD, tug-of-war health bar, and a full results screen (Rematch, Change Song, Lobby).
+- Expanded **Switch** options menu: load-time CPU boost, streamed OGG audio, HUD refresh rate, note spawn window, audio sync tolerance, analog stick deadzone & stick-as-notes, separate gameplay/menu touchscreen toggles, off-thread HD rumble settings, draggable or compact FPS overlay, live battery % badge, auto-pause on suspend, debug **Skip Song** (`ZL + ZR + X`, off by default), and **Unlock All Levels**.
+- Re-encoded audio, video, and textures to keep the `.nro` small and loading fast.
 
 ## Images
 
@@ -21,9 +20,13 @@ The promo image above is from the original project’s README. The engine artwor
 
 ## Installing
 
-This project produces a homebrew `.nro`, not an installable `.nsp` package. Copy `ImpostorLegacy.nro` to the Switch SD card’s `switch` folder and launch it with your homebrew menu. On first launch, the game creates `sdmc:/switch/ImpostorLegacy/content/`; user saves and logs are stored under `sdmc:/switch/ImpostorLegacy/`.
+This project produces a homebrew `.nro`, not an installable `.nsp` package.
 
-When a build is attached to a GitHub release, download its `.nro` asset from the Releases page. Otherwise, build it from source using the steps below.
+1. Download the `.7z` archive from the [Releases](https://github.com/kaacper43/vs-impostor-legacy-switch/releases) page and extract `ImpostorLegacy.nro`.
+2. On a modded Switch, copy `ImpostorLegacy.nro` to `sdmc:/switch/` and launch it through the Homebrew Menu using Title Takeover (hold R while launching a title so it gets full RAM).
+3. On emulators (Ryujinx, Eden, Sudachi), open `ImpostorLegacy.nro` directly.
+
+On first launch, the game creates `sdmc:/switch/ImpostorLegacy/content/`; user saves and logs are stored under `sdmc:/switch/ImpostorLegacy/`.
 
 ## Building
 
@@ -35,14 +38,19 @@ lime build switch -final -DHX_NX -D lime-funkin
 
 The release output is written to `export/switch/release/switch/bin/ImpostorLegacy.nro`.
 
+## Fixed in v0.0.2
+
+- Fixed note-hit frame drops and dense-note slowdowns so songs hold 60 FPS.
+- Fixed pause/unpause lag and the bug where notes pointed left.
+- Cut song loading down with OGG streaming and faster asset caching.
+- Compressed the full build from ~958 MiB down to ~308 MiB.
+- Fixed ARMv8.0 / emulator compatibility for Ryujinx, Eden, and Sudachi.
+- Rewrote VS Mode, cleaned up menu/options UI alignment, and added new Switch settings.
+
 ## Known issues
 
-These are observed or reported issues; fixes are not confirmed yet:
-
-- **Ejected stage placeholder art:** Ejected can show repeated Flixel logos where its speedlines should appear. The supplied run log reported `stages/mira/ejected/speedlines.png` missing, which triggers the fallback logo.
-- **Note-hit stutters:** Frame-time spikes have been reported while pressing notes. Earlier timing logs also showed occasional long input, note, and modchart updates; more Switch testing is needed to isolate the cause.
-- **Long song loading:** Starting a song can leave a black screen for several seconds while audio is decoded. Streaming music remains disabled for this port.
-- **Cutscene performance:** Video frame rate can be low or uneven on Switch and has not been confirmed across all cutscenes.
+- **Ejected stage placeholder art:** Ejected can show repeated Flixel logos where its speedlines should appear (`stages/mira/ejected/speedlines.png` is missing upstream).
+- **Cutscene playback:** Video frame pacing can still vary slightly depending on the emulator or Switch clock profile.
 
 ## Credit and licensing
 

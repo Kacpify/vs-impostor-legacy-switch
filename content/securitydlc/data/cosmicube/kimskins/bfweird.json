@@ -1,13 +1,1 @@
-{
-	"type": "playerSkin",
-	"price": 100,
-	
-	"title": "Weird BF",
-	"hint": "DLC Exclusive",
-	"description": "Some UPDOG business here...",
-	
-	"node": {
-		"direction": "north",
-		"parent": "root"
-	}
-}
+{"type":"playerSkin","price":100,"title":"Weird BF","hint":"DLC Exclusive","description":"Some UPDOG business here...","node":{"direction":"north","parent":"root"}}

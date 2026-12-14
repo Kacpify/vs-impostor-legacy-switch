@@ -65,21 +65,45 @@ class ScaleModifier extends NoteModifier
 	
 	override function updateNote(beat:Float, note:Note, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			note.scale.x = note.baseScale.x;
+			note.scale.y = note.baseScale.y;
+			return;
+		}
 		note.scale.copyFrom(getObjectScale(note, 'note', player));
 	}
 	
 	override function updateReceptor(beat:Float, receptor:StrumNote, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			receptor.scale.x = receptor.baseScale.x;
+			receptor.scale.y = receptor.baseScale.y;
+			return;
+		}
 		receptor.scale.copyFrom(getObjectScale(receptor, 'receptor', player));
 	}
 	
 	override function updateNoteSplash(beat:Float, splash:NoteSplash, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			splash.scale.x = splash.baseScale.x;
+			splash.scale.y = splash.baseScale.y;
+			return;
+		}
 		splash.scale.copyFrom(getObjectScale(splash, 'noteSplash', player));
 	}
 	
 	override function updateSustainSplash(beat:Float, splash:SustainSplash, pos:Vector3, player:Int)
 	{
+		if (!hasAnyNonZero)
+		{
+			splash.scale.x = splash.baseScale.x;
+			splash.scale.y = splash.baseScale.y;
+			return;
+		}
 		splash.scale.copyFrom(getObjectScale(splash, 'sustainSplash', player));
 	}
 	

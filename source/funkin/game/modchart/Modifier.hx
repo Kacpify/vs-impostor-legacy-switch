@@ -28,6 +28,7 @@ class Modifier implements IFlxDestroyable
 	public var submods:Map<String, Modifier> = [];
 	public var parent:Modifier; // for submods
 	public var active:Bool = false; // used for performance reasons
+	public var hasAnyNonZero:Bool = false;
 	
 	// modifiers are only called if active is true
 	
@@ -57,6 +58,25 @@ class Modifier implements IFlxDestroyable
 		if (player == -1) for (idx in 0...percents.length)
 			percents[idx] = value;
 		else percents[player] = value;
+
+		if (value != 0)
+		{
+			hasAnyNonZero = true;
+			if (parent != null) parent.hasAnyNonZero = true;
+		}
+		else
+		{
+			final root = parent != null ? parent : this;
+			root.recalcHasAnyNonZero();
+		}
+	}
+
+	function recalcHasAnyNonZero():Void
+	{
+		for (v in percents) if (v != 0) { hasAnyNonZero = true; return; }
+		for (sub in submods)
+			for (v in sub.percents) if (v != 0) { hasAnyNonZero = true; return; }
+		hasAnyNonZero = false;
 	}
 	
 	public function setPercent(percent:Float, player:Int = -1) setValue(percent * 0.01, player);

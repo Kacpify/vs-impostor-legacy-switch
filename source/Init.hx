@@ -25,7 +25,7 @@ class Init extends FlxState
 		ClientPrefs.load();
 		#if switch
 		funkin.backend.Logger.log(
-			'Run settings: cpuBoostLoadOnly=${ClientPrefs.switchCpuBoost} gpuMinimumDuringFastLoad=true streamedMusicPref=${ClientPrefs.streamedMusic} streamedMusicEffective=false gpuCaching=${ClientPrefs.gpuCaching} antialiasing=${ClientPrefs.globalAntialiasing} lowQuality=${ClientPrefs.lowQuality}',
+			'Run settings: cpuBoostLoadOnly=${ClientPrefs.switchCpuBoost} gpuMinimumDuringFastLoad=true streamedMusicPref=${ClientPrefs.streamedMusic} streamedMusicEffective=${ClientPrefs.streamedMusic} gpuCaching=${ClientPrefs.gpuCaching} antialiasing=${ClientPrefs.globalAntialiasing} lowQuality=${ClientPrefs.lowQuality}',
 			funkin.backend.Logger.Severity.NOTICE);
 		funkin.nx.SwitchPerfOverlay.init();
 		#end
@@ -85,7 +85,20 @@ class Init extends FlxState
 		funkin.scripting.PluginsManager.prepareSignals();
 		funkin.scripting.PluginsManager.populate();
 		
-		FunkinAssets.cache.currentTrackedSounds.addPermanentKey('assets/music/freakyMenu.ogg');
+		FunkinAssets.cache.currentTrackedSounds.addPermanentKey(Paths.getPath('music/freakyMenu.ogg'));
+		#if switch
+		// Keep frequently reused UI and gameplay sounds/graphics resident so songs and menus never re-decode them.
+		for (snd in ['scrollMenu', 'confirmMenu', 'cancelMenu', 'missnote1', 'missnote2', 'missnote3', 'hitsound', 'intro3', 'intro2', 'intro1', 'introGo'])
+		{
+			final p = Paths.findFileWithExts('sounds/$snd', ['ogg', 'wav']);
+			if (FunkinAssets.exists(p)) FunkinAssets.cache.currentTrackedSounds.addPermanentKey(p);
+		}
+		for (img in ['healthBar', 'timeBar', 'NOTE_assets', 'noteSplashes', 'holdCover', 'epic', 'sick', 'good', 'bad', 'shit', 'ready', 'set', 'go', 'num0', 'num1', 'num2', 'num3', 'num4', 'num5', 'num6', 'num7', 'num8', 'num9'])
+		{
+			final p = Paths.getPath('images/$img.png');
+			if (FunkinAssets.exists(p)) FunkinAssets.cache.currentTrackedGraphics.addPermanentKey(p);
+		}
+		#end
 		
 		super.create();
 		

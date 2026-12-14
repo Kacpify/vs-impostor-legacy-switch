@@ -13,26 +13,31 @@ class ReverseModifier extends NoteModifier
 	
 	override function getName() return 'reverse';
 	
+	static final REVERSE_KEYS:Array<String> = ['reverse0', 'reverse1', 'reverse2', 'reverse3', 'reverse4', 'reverse5', 'reverse6', 'reverse7', 'reverse8'];
+
 	public function getReverseValue(dir:Int, player:Int, ?scrolling = false)
 	{
-		var suffix = '';
-		if (scrolling == true) suffix = 'Scroll';
+		final isScroll:Bool = (scrolling == true);
 		var receptors = modMgr.receptors[player];
 		var kNum = receptors.length;
 		var val:Float = 0;
-		if (dir >= kNum / 2) val += getSubmodValue("split" + suffix, player);
+		if (dir >= kNum * 0.5) val += getSubmodValue(isScroll ? "splitScroll" : "split", player);
 		
-		if ((dir % 2) == 1) val += getSubmodValue("alternate" + suffix, player);
+		if ((dir & 1) == 1) val += getSubmodValue(isScroll ? "alternateScroll" : "alternate", player);
 		
-		var first = kNum / 4;
+		var first = kNum * 0.25;
 		var last = kNum - 1 - first;
 		
-		if (dir >= first && dir <= last) val += getSubmodValue("cross" + suffix, player);
+		if (dir >= first && dir <= last) val += getSubmodValue(isScroll ? "crossScroll" : "cross", player);
 		
-		if (suffix == '') val += getValue(player) + getSubmodValue("reverse" + Std.string(dir), player);
-		else val += getSubmodValue("reverse" + suffix, player);
+		if (!isScroll)
+		{
+			final revKey = (dir >= 0 && dir < REVERSE_KEYS.length) ? REVERSE_KEYS[dir] : ('reverse$dir');
+			val += getValue(player) + getSubmodValue(revKey, player);
+		}
+		else val += getSubmodValue("reverseScroll", player);
 		
-		if (getSubmodValue("unboundedReverse", player) == 0)
+		if (val != 0 && getSubmodValue("unboundedReverse", player) == 0)
 		{
 			val %= 2;
 			if (val > 1) val = 2 - val;
@@ -49,6 +54,13 @@ class ReverseModifier extends NoteModifier
 	
 	override function getPos(time:Float, visualDiff:Float, timeDiff:Float, beat:Float, pos:Vector3, data:Int, player:Int, obj:FlxSprite)
 	{
+		if (!hasAnyNonZero)
+		{
+			pos.y = ClientPrefs.downScroll
+				? ((FlxG.height - 50 - Note.swagWidth * 0.5) - visualDiff)
+				: ((50 + Note.swagWidth * 0.5) + visualDiff);
+			return pos;
+		}
 		var perc = getReverseValue(data, player);
 		var shift = MathUtil.scale(perc, 0, 1, 50, FlxG.height - 50 - Note.swagWidth);
 		var mult = MathUtil.scale(perc, 0, 1, 1, -1);

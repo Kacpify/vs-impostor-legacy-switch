@@ -159,6 +159,9 @@ class DropShadowShader extends FlxShader
 	
 	function set_antialiasAmt(val:Float):Float
 	{
+		#if switch
+		val = Math.min(val, 1);
+		#end
 		antialiasAmt = val;
 		AA_STAGES.value = [val];
 		return val;
@@ -368,6 +371,13 @@ class DropShadowShader extends FlxShader
       float antialias(vec2 fragCoord, float curThreshold, bool useMask) {
         if (AA_STAGES == 0.0) {
           return intensityPass(fragCoord, curThreshold, useMask);
+        }
+        if (AA_STAGES <= 1.0) {
+          vec2 px = 0.5 / openfl_TextureSize.xy;
+          float c = intensityPass(fragCoord, curThreshold, useMask);
+          c += intensityPass(fragCoord + px, curThreshold, useMask);
+          c += intensityPass(fragCoord - px, curThreshold, useMask);
+          return c * 0.3333333;
         }
 
         // In GLSL 100, we need to use constant loop bounds

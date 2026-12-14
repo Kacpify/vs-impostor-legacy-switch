@@ -108,7 +108,7 @@ class FreeplayCard extends FlxSpriteGroup
 		{
 			#if !hl
 			doShuffle();
-			shuffleTimer = new FlxTimer().start(FlxG.random.float(0.1, 0.2), function(tmr:FlxTimer) {
+			shuffleTimer = new FlxTimer().start(#if switch FlxG.random.float(0.35, 0.55) #else FlxG.random.float(0.1, 0.2) #end, function(tmr:FlxTimer) {
 				doShuffle();
 			}, 0);
 			#else

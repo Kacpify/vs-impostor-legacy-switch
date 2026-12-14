@@ -61,6 +61,7 @@ class NoteSplash extends RGBSprite implements funkin.game.modchart.IModNote
 		skin = NoteUtil.getSkinFromID(player);
 		
 		texture ??= 'noteSplashes';
+		alpha = 1;
 		
 		antialiasing = skin?.antialiasing ?? true;
 		
@@ -142,7 +143,7 @@ class NoteSplash extends RGBSprite implements funkin.game.modchart.IModNote
 	{
 		if (_strum != null)
 		{
-			final _skin:NoteSkin = NoteUtil.getSkinFromID(player);
+			final _skin:NoteSkin = skin ?? NoteUtil.getSkinFromID(player);
 			
 			final offsets = _skin.splashOffsets != null ? _skin.splashOffsets[data] : null;
 			

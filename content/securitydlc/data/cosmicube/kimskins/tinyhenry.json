@@ -1,13 +1,1 @@
-{
-	"type": "playerSkin",
-	"price": 120,
-	
-	"title": "Henry Stickmin",
-	"hint": "The robber, gone in a Flash.",
-	"description": "Don't FAIL!",
-	
-	"node": {
-		"direction": "north",
-		"parent": "shit"
-	}
-}
+{"type":"playerSkin","price":120,"title":"Henry Stickmin","hint":"The robber, gone in a Flash.","description":"Don't FAIL!","node":{"direction":"north","parent":"shit"}}

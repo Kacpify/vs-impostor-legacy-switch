@@ -101,10 +101,20 @@ class SyncedFlxSoundGroup extends FlxTypedGroup<FlxSound>
 	public function resync(?baseTime:Float)
 	{
 		final time = baseTime ?? getFirstAlive()?.time ?? 0.0;
+		final minDrift:Float = #if switch 50.0 #else 1.0 #end;
 		
 		forEachAlive(snd -> {
-			if (snd.playing && time <= snd.length && Math.abs(snd.time - time) > 1)
+			if (snd.playing && time <= snd.length && Math.abs(snd.time - time) > minDrift)
 			{
+				#if switch
+				@:privateAccess
+				if (snd._channel != null)
+				{
+					snd._channel.position = time;
+					snd._time = time;
+					return;
+				}
+				#end
 				snd.pause();
 				snd.time = time;
 				snd.play(false, time);
@@ -128,7 +138,7 @@ class SyncedFlxSoundGroup extends FlxTypedGroup<FlxSound>
 	
 	function set_volume(value:Float):Float
 	{
-		forEachAlive(snd -> snd.volume = value);
+		forEachAlive(snd -> if (snd.volume != value) snd.volume = value);
 		return value;
 	}
 	
