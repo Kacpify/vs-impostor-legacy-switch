@@ -1,51 +1,176 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VS Impostor: Legacy — Switch Port</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VS Impostor: Legacy — Nintendo Switch Port</title>
+  <meta name="description" content="Unofficial Nintendo Switch homebrew port of VS Impostor: Legacy. 60 FPS, ~308 MB single .nro, local 2P VS mode, and Switch emulator support." />
+  <style>
+    :root {
+      --bg: #0b0b0d;
+      --surface: #151519;
+      --border: #26262e;
+      --text: #f3f3f6;
+      --muted: #a1a1ad;
+      --accent: #ff2e55;
+      --accent-hover: #ff4769;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 48px 20px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand span { color: var(--accent); }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 20px;
+      font-size: 0.95rem;
+    }
+    nav a:hover { color: var(--text); }
+    .hero {
+      padding: 48px 0 32px;
+    }
+    h1 {
+      font-size: 2.4rem;
+      line-height: 1.15;
+      margin: 0 0 16px;
+      letter-spacing: -0.03em;
+    }
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 640px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 11px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: #3d3d4a; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      margin: 0 0 8px;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--text); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
 </head>
 <body>
-  <main>
+  <div class="wrap">
     <header>
-      <h1>VS Impostor: Legacy</h1>
-      <p class="sub">Unofficial Nintendo Switch homebrew port (v0.0.2)</p>
-      <div class="actions">
-        <a class="btn primary" href="https://github.com/kaacper43/vs-impostor-legacy-switch/releases/latest">Download v0.0.2 (.7z — 238 MB)</a>
-        <a class="btn" href="https://github.com/kaacper43/vs-impostor-legacy-switch">GitHub Repo</a>
-      </div>
+      <a class="brand" href="./">impostor-switch<span>.</span></a>
+      <nav>
+        <a href="https://github.com/kaacper43/vs-impostor-legacy-switch">GitHub</a>
+        <a href="https://github.com/kaacper43/vs-impostor-legacy-switch/releases">Download</a>
+      </nav>
     </header>
 
-    <section>
-      <h2>Install</h2>
-      <ol>
-        <li>Download and extract <code>ImpostorLegacy.nro</code> (~308 MB) from the <code>.7z</code> release archive.</li>
-        <li><strong>Switch:</strong> copy <code>ImpostorLegacy.nro</code> to <code>sdmc:/switch/</code> and launch via Homebrew Menu using Title Takeover (hold R when opening a game).</li>
-        <li><strong>Emulators:</strong> open <code>ImpostorLegacy.nro</code> directly in Ryujinx, Eden, or Sudachi.</li>
-      </ol>
-      <p class="note">Saves, logs, and custom mods (<code>content/</code>) are stored in <code>sdmc:/switch/ImpostorLegacy/</code>.</p>
-    </section>
+    <main>
+      <section class="hero">
+        <h1>VS Impostor: Legacy on Nintendo Switch.</h1>
+        <p class="lead">
+          An unofficial Nintendo Switch homebrew port running at 60 FPS with fast loading, packed into a single ~308 MB <code>.nro</code> with Security DLC included. Works on real Switch hardware (Atmosphère / Title Takeover) and emulators like Ryujinx, Eden, and Sudachi.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/kaacper43/vs-impostor-legacy-switch/releases">Download Latest Release</a>
+          <a class="btn btn-secondary" href="https://github.com/kaacper43/vs-impostor-legacy-switch">View Source on GitHub</a>
+        </div>
+      </section>
 
-    <section>
-      <h2>What's in v0.0.2</h2>
-      <ul>
-        <li>60 FPS gameplay (fixed note-hit drops, dense-note slowdowns, and pause/unpause lag).</li>
-        <li>Fast song loading with OGG streaming and asset caching.</li>
-        <li>Full build with Security DLC compressed from ~958 MB down to ~308 MB.</li>
-        <li>Works on real Switch hardware and emulators (Ryujinx, Eden, Sudachi).</li>
-        <li>Rewritten local VS Mode: proper lobby, 2P Human or VS CPU, Score or Accuracy win rules, P2/CPU on the left and P1 on the right, split score HUD, tug-of-war health bar, and results screen.</li>
-        <li>Switch Options menu: CPU boost, OGG streaming, HUD refresh rate, spawn window, audio sync, stick deadzone &amp; stick-as-notes, separate gameplay/menu touch toggles, HD rumble settings, FPS overlay, battery %, debug song skip (<code>ZL+ZR+X</code>), and Unlock All Levels.</li>
-      </ul>
-    </section>
+      <section class="grid" aria-label="Features">
+        <div class="card">
+          <h2>60 FPS &amp; 308 MB</h2>
+          <p>Smooth note hits, streamed OGG audio for near-instant song loads, and compressed assets (down from 958 MB) in one <code>.nro</code>.</p>
+        </div>
+        <div class="card">
+          <h2>Local 2P VS Mode</h2>
+          <p>Rewritten VS lobby with 2P Human or VS CPU, Score/Accuracy win rules, split HUD, tug-of-war health bar, and full results screen.</p>
+        </div>
+        <div class="card">
+          <h2>Switch Controls &amp; Options</h2>
+          <p>HD rumble toggles, stick deadzone &amp; stick-as-notes, separate gameplay/menu touch controls, FPS overlay, battery %, and Unlock All Levels.</p>
+        </div>
+      </section>
+    </main>
 
     <footer>
-      <p>
-        Unofficial port by Kacpify. Original mod by the VS Impostor team &amp;
-        <a href="https://github.com/MotorFrogLLC/impostorLegacyPublic">MotorFrogLLC</a>
-        (<a href="https://vsimpostor.com">vsimpostor.com</a>).
-      </p>
+      <span>Unofficial Switch port by Kacpify &mdash; original mod by the VS Impostor team</span>
+      <span>
+        <a href="https://vsimpostor.com">vsimpostor.com</a> &middot;
+        <a href="https://github.com/kaacper43/vs-impostor-legacy-switch/releases">Releases</a> &middot;
+        <a href="https://github.com/kaacper43/vs-impostor-legacy-switch">GitHub Repository</a>
+      </span>
     </footer>
-  </main>
+  </div>
 </body>
 </html>
